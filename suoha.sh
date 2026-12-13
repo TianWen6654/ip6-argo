@@ -1,5 +1,5 @@
 #!/bin/bash
-# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + 5优选域名 + 随机订阅路径 + Reality[Vision/gRPC] + AnyTLS + HY2 + TUIC + Naive + Snell双栈 + SS-IPv6 + Juicity + Brook + Mieru + Sudoku)
+# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + 5优选域名 + 固定端口段隔离 + 随机订阅路径 + 14协议全栈)
 
 export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
 
@@ -126,17 +126,19 @@ install_deps() {
 
 function get_server_ip() {
     local ip=""
-    ip=$(ip route get 1.1.1.1 2>/dev/null | awk '{print $7; exit}')
-    if [[ -z "$ip" || "$ip" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.) ]]; then
-        ip=$(curl -s4 --connect-timeout 3 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | awk -F= '/ip/{print $2}')
+    ip=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')
+    if [[ ! "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ || "$ip" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|127\.) ]]; then
+        ip=$(curl -s4 --connect-timeout 3 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | awk -F= '/ip/{print $2}' | tr -d '\n\r ')
     fi
-    if [ -z "$ip" ]; then
+    if [[ ! "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         ip=$(curl -s4 --connect-timeout 3 https://ipv4.icanhazip.com 2>/dev/null | tr -d '\n\r ')
     fi
-    if [ -z "$ip" ]; then
+    if [[ ! "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         ip=$(curl -s4 --connect-timeout 3 https://api.ip.sb/ip 2>/dev/null | tr -d '\n\r ')
     fi
-    echo "$ip"
+    if [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "$ip"
+    fi
 }
 
 function get_server_ipv6() {
@@ -175,13 +177,27 @@ function open_firewall_port() {
     fi
 }
 
+function get_or_create_base_port() {
+    local port_file="/etc/suoha_base_port"
+    local port=""
+    if [ -f "$port_file" ]; then
+        port=$(tr -d '\n\r ' < "$port_file")
+    fi
+    # 限定在 21000-24900 范围，与订阅端口段 (25000-34999) 彻底隔离永不冲突
+    if [[ -z "$port" || ! "$port" =~ ^[0-9]+$ || "$port" -lt 21000 || "$port" -gt 24900 ]]; then
+        port=$((RANDOM%3900+21000))
+        echo "$port" > "$port_file"
+    fi
+    echo "$port"
+}
+
 function get_or_create_sub_port() {
     local port_file="/etc/suoha_sub_port"
     local port=""
     if [ -f "$port_file" ]; then
         port=$(cat "$port_file" | tr -d '\n\r ')
     fi
-    if [[ -z "$port" || ! "$port" =~ ^[0-9]+$ ]]; then
+    if [[ -z "$port" || ! "$port" =~ ^[0-9]+$ || "$port" -lt 25000 ]]; then
         port=$((RANDOM%10000+25000))
         echo "$port" > "$port_file"
     fi
@@ -222,7 +238,10 @@ function start_sub_server() {
     if command -v fuser >/dev/null 2>&1; then
         fuser -k "${port}/tcp" >/dev/null 2>&1
     fi
-    sleep 0.3
+    if command -v pkill >/dev/null 2>&1; then
+        pkill -9 -f "http.server ${port}" >/dev/null 2>&1
+    fi
+    sleep 0.5
 
     if [ -x "$(command -v python3)" ]; then
         nohup python3 -m http.server "$port" --bind :: --directory "$web_dir" >/dev/null 2>&1 &
@@ -263,6 +282,10 @@ function stop_all_services() {
     safe_kill_pidfile "/opt/suoha_quick/sudoku.pid"
     safe_kill_pidfile "/opt/suoha_quick/sub_http.pid"
 
+    if command -v pkill >/dev/null 2>&1; then
+        pkill -9 -f "/opt/suoha_quick/" >/dev/null 2>&1 || true
+    fi
+
     if command -v killall >/dev/null 2>&1; then
         killall -9 sing-box cloudflared-linux snell-server snell-server-v6 juicity-server brook mita sudoku >/dev/null 2>&1
     else
@@ -274,6 +297,7 @@ function stop_all_services() {
             done
         done
     fi
+    sleep 1
 }
 
 function uninstall_all() {
@@ -293,7 +317,7 @@ function uninstall_all() {
     fi
     sleep 0.5
     show_progress 90 "正在删除配置文件、内核调优与证书目录..."
-    rm -rf /opt/suoha /opt/suoha_quick /etc/suoha_sub_port /etc/suoha_sub_token /var/www/suoha_sub /usr/bin/suoha /etc/sysctl.d/99-suoha-4k.conf /etc/mita /var/run/mita /var/cache/mita
+    rm -rf /opt/suoha /opt/suoha_quick /etc/suoha_base_port /etc/suoha_sub_port /etc/suoha_sub_token /var/www/suoha_sub /usr/bin/suoha /etc/sysctl.d/99-suoha-4k.conf /etc/mita /var/run/mita /var/cache/mita
     sysctl --system >/dev/null 2>&1
     show_progress 100 "卸载清理完成！"
     echo -e "\n所有梭哈全协议服务、内核网络调优及订阅文件已彻底清理完成。"
@@ -511,7 +535,7 @@ function quicktunnel_all_in_one() {
     local reality_sid
     reality_sid=$(openssl rand -hex 8)
 
-    # 4. 分配随机端口与凭证
+    # 4. 分配持久化直连端口段与凭证 (重复运行保持端口不变，彻底避免端口冲突与安全组失效)
     local uuid
     uuid=$(cat /proc/sys/kernel/random/uuid)
     local short_id
@@ -527,10 +551,12 @@ function quicktunnel_all_in_one() {
     local ss_password
     ss_password=$(openssl rand -hex 12)
 
-    local port_argo_entry=$((RANDOM%10000+11000))
+    local port_argo_entry=$((RANDOM%5000+11000))
     local port_argo_vl=$((port_argo_entry+1))
     local port_argo_tr=$((port_argo_entry+2))
-    local port_reality=$((RANDOM%10000+21000))
+
+    local port_reality
+    port_reality=$(get_or_create_base_port)
     local port_anytls=$((port_reality+1))
     local port_hy2=$((port_reality+2))
     local port_tuic=$((port_reality+3))
@@ -556,7 +582,7 @@ function quicktunnel_all_in_one() {
     open_firewall_port "$port_mieru"
     open_firewall_port "$port_sudoku"
 
-    # 5. 生成官方 Sing-box 主力全协议配置文件 (新增 naive 入站，开启 WS 0-RTT & TUIC 0-RTT & TFO)
+    # 5. 生成官方 Sing-box 主力全协议配置文件
     show_progress 58 "正在写入官方 Sing-box 全协议配置 (含 Naive 与全链路 0-RTT)..."
     cat > /opt/suoha_quick/singbox.json <<EOF
 {
@@ -771,7 +797,7 @@ EOF
     local sb_pid=$!
     echo $sb_pid > /opt/suoha_quick/singbox.pid
 
-    # 轻量本地 WebSocket 路径分流守护进程 (支持带 ?ed=2048 的 0-RTT WebSocket 请求路径匹配)
+    # 轻量本地 WebSocket 路径分流守护进程
     cat > /opt/suoha_quick/argo_router.py <<EOF
 import asyncio
 
@@ -899,7 +925,7 @@ EOF
         fi
     fi
 
-    # 启动 Mieru (mita) 服务端 (优先走官方 systemd 服务，确保 mita.sock 权限与端口监听完全正常)
+    # 启动 Mieru (mita) 服务端
     local mieru_ok=0
     local mieru_status="未安装"
     if [ -n "$mita_bin" ] && [ -x "$mita_bin" ]; then
@@ -930,7 +956,6 @@ EOF
             echo $! > /opt/suoha_quick/mita.pid
         fi
 
-        # 轮询等待 mita.sock 就绪 (最多 5 秒)
         local m_wait=0
         while [ ! -S /var/run/mita/mita.sock ] && [ $m_wait -lt 10 ]; do
             sleep 0.5
@@ -1422,6 +1447,7 @@ $(echo -e "${extra_nodes_display:-未检测到可用公网 IP，跳过直连协�
 [Snell 双栈专属配置 (Surge / Clash Verge / Mihomo)]
 $(echo -e "${snell_display_lines:-未检测到可用公网 IP，跳过 Snell 生成}")
 ======================== 端口与证书说明 ========================
+- 固定直连端口段: ${port_reality} - ${port_sudoku} (已永久保存至 /etc/suoha_base_port，重复运行不换端口)
 - 全链路 0-RTT 已启用: WS EarlyData=2048 / TUIC 0-RTT Handshake / TCP Fast Open (TFO)
 - Argo 节点 443 端口可按需替换为 CF 其它 TLS 端口: 2053, 2083, 2087, 2096, 8443
 - AnyTLS / Hysteria2 / TUIC / Naive / Juicity 均已自动签发 www.bing.com 证书 (客户端需开启跳过证书验证)
