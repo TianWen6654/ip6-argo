@@ -1,5 +1,5 @@
 #!/bin/bash
-# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + Reality[Vision/gRPC] + AnyTLS + HY2 + TUIC + Naive + Snell双栈 + SS-IPv6 + Juicity + Brook + Mieru + Sudoku)
+# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + 5优选域名 + 随机订阅路径 + Reality[Vision/gRPC] + AnyTLS + HY2 + TUIC + Naive + Snell双栈 + SS-IPv6 + Juicity + Brook + Mieru + Sudoku)
 
 export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
 
@@ -189,6 +189,19 @@ function get_or_create_sub_port() {
     echo "$port"
 }
 
+function get_or_create_sub_token() {
+    local token_file="/etc/suoha_sub_token"
+    local token=""
+    if [ -f "$token_file" ]; then
+        token=$(tr -dc 'a-zA-Z0-9' < "$token_file")
+    fi
+    if [ -z "$token" ]; then
+        token=$(openssl rand -hex 8)
+        echo "$token" > "$token_file"
+    fi
+    echo "$token"
+}
+
 function safe_kill_pidfile() {
     local pid_file="$1"
     if [ -f "$pid_file" ]; then
@@ -219,9 +232,13 @@ function start_sub_server() {
 
 function sync_to_static_web() {
     local src_dir="$1"
-    local static_dir="/var/www/suoha_sub"
-    rm -rf "$static_dir" >/dev/null 2>&1
+    local token="$2"
+    local static_root="/var/www/suoha_sub"
+    local static_dir="${static_root}/${token}"
+    rm -rf "$static_root" >/dev/null 2>&1
     mkdir -p "$static_dir" >/dev/null 2>&1
+    # 写入空白 index.html 防止目录浏览暴露随机路径
+    touch "${static_root}/index.html" "${static_dir}/index.html" 2>/dev/null
     [ -f "${src_dir}/nodes.txt" ] && cp -f "${src_dir}/nodes.txt" "${static_dir}/nodes.txt" 2>/dev/null
     [ -f "${src_dir}/sub.txt" ] && cp -f "${src_dir}/sub.txt" "${static_dir}/sub.txt" 2>/dev/null
     [ -f "${src_dir}/clash.yaml" ] && cp -f "${src_dir}/clash.yaml" "${static_dir}/clash.yaml" 2>/dev/null
@@ -276,7 +293,7 @@ function uninstall_all() {
     fi
     sleep 0.5
     show_progress 90 "正在删除配置文件、内核调优与证书目录..."
-    rm -rf /opt/suoha /opt/suoha_quick /etc/suoha_sub_port /var/www/suoha_sub /usr/bin/suoha /etc/sysctl.d/99-suoha-4k.conf /etc/mita /var/run/mita /var/cache/mita
+    rm -rf /opt/suoha /opt/suoha_quick /etc/suoha_sub_port /etc/suoha_sub_token /var/www/suoha_sub /usr/bin/suoha /etc/sysctl.d/99-suoha-4k.conf /etc/mita /var/run/mita /var/cache/mita
     sysctl --system >/dev/null 2>&1
     show_progress 100 "卸载清理完成！"
     echo -e "\n所有梭哈全协议服务、内核网络调优及订阅文件已彻底清理完成。"
@@ -1033,8 +1050,8 @@ proxies:
 EOF
 
     local proxy_names=()
-    local opt_domains=("cf.090227.xyz" "cloudflare.182682.xyz")
-    local opt_labels=("优选cf.090227" "优选182682")
+    local opt_domains=("cf.090227.xyz" "cloudflare.182682.xyz" "saas.sin.fan" "cf.877774.xyz" "skk.moe")
+    local opt_labels=("优选cf.090227" "优选182682" "优选saas.sin.fan" "优选877774" "优选skk.moe")
 
     local argo_domains=("$argo_domain" "${opt_domains[@]}")
     local argo_labels=("默认Argo" "${opt_labels[@]}")
@@ -1365,11 +1382,13 @@ EOF
 
     local sub_port
     sub_port=$(get_or_create_sub_port)
-    sync_to_static_web "/opt/suoha_quick"
+    local sub_token
+    sub_token=$(get_or_create_sub_token)
+    sync_to_static_web "/opt/suoha_quick" "$sub_token"
     start_sub_server "/var/www/suoha_sub" "$sub_port"
 
-    local sub_online_url="http://${sub_host}:${sub_port}/sub.txt"
-    local clash_online_url="http://${sub_host}:${sub_port}/clash.yaml"
+    local sub_online_url="http://${sub_host}:${sub_port}/${sub_token}/sub.txt"
+    local clash_online_url="http://${sub_host}:${sub_port}/${sub_token}/clash.yaml"
 
     local cc_active
     cc_active=$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo "default")
@@ -1411,7 +1430,7 @@ $(echo -e "${snell_display_lines:-未检测到可用公网 IP，跳过 Snell 生
   └─ Reality gRPC   端口: ${port_rel_grpc} (ServiceName: ${grpc_service})
 
 ======================== 客户端订阅及导入链接 ========================
-本机固定订阅服务端口: ${sub_port} (已永久保存，重新梭哈无需重新导入客户端)
+本机固定订阅端口: ${sub_port} | 随机安全路径: /${sub_token} (已永久保存，重新梭哈无需重新导入)
 
 1. 通用在线订阅链接 (v2rayN / NekoBox / Shadowrocket / Karing):
 ${sub_online_url}
