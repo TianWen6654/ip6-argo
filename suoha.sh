@@ -1,9 +1,11 @@
 #!/bin/bash
-# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + 5优选域名 + 固定端口段隔离 + 随机订阅路径 + 14协议全栈)
+# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + 5优选域名 + 固定端口段隔离 + 随机订阅路径 + 14协议全栈 + 独立IP/NAT双模式)
 
 export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
 
 ACTION="${1:-install}"
+VPS_MODE="1"
+NAT_SUB_PORT=""
 
 GREEN='\033[0;32m'
 CYAN='\033[0;36m'
@@ -28,6 +30,47 @@ function show_progress() {
     fi
 
     printf "\r\033[K${CYAN}[${GREEN}${bar_filled}${NC}${bar_empty}${CYAN}] ${YELLOW}%3d%%${NC} - %s" "$pct" "$msg"
+}
+
+function select_vps_mode() {
+    clear
+    echo -e "${CYAN}==================================================================${NC}"
+    echo -e "${GREEN}   一键全协议梭哈部署 - 请选择服务器类型${NC}"
+    echo -e "${CYAN}==================================================================${NC}"
+    echo -e "  ${YELLOW}1.${NC} 独立IP VPS (按原有逻辑自动分配端口)"
+    echo -e "  ${YELLOW}2.${NC} NAT VPS    (手动填写可用映射端口用于订阅链接获取)"
+    echo -e "${CYAN}==================================================================${NC}"
+    read -rp "请输入选项 [1-2] (默认 1): " mode_choice
+    mode_choice="${mode_choice:-1}"
+
+    if [ "$mode_choice" == "2" ]; then
+        VPS_MODE="2"
+        local default_nat_port=""
+        if [ -f "/etc/suoha_sub_port" ]; then
+            default_nat_port=$(tr -d '\n\r ' < /etc/suoha_sub_port)
+        fi
+        while true; do
+            if [ -n "$default_nat_port" ]; then
+                read -rp "请输入 NAT VPS 可用端口用于订阅链接获取 [默认: ${default_nat_port}]: " input_port
+                input_port="${input_port:-$default_nat_port}"
+            else
+                read -rp "请输入 NAT VPS 可用端口用于订阅链接获取 (1-65535): " input_port
+            fi
+
+            if [[ "$input_port" =~ ^[0-9]+$ ]] && [ "$input_port" -ge 1 ] && [ "$input_port" -le 65535 ]; then
+                NAT_SUB_PORT="$input_port"
+                echo -e "${GREEN}已选择 NAT VPS 模式，订阅端口设置为: ${NAT_SUB_PORT}${NC}\n"
+                sleep 0.5
+                break
+            else
+                echo -e "${RED}端口无效！请输入 1 到 65535 之间的数字端口。${NC}"
+            fi
+        done
+    else
+        VPS_MODE="1"
+        echo -e "${GREEN}已选择 独立IP VPS 模式，将按原有逻辑部署...${NC}\n"
+        sleep 0.5
+    fi
 }
 
 linux_os=("Debian" "Ubuntu" "CentOS" "Fedora" "Alpine")
@@ -194,6 +237,16 @@ function get_or_create_base_port() {
 function get_or_create_sub_port() {
     local port_file="/etc/suoha_sub_port"
     local port=""
+
+    # NAT VPS 模式优先使用用户指定的可用端口
+    if [ "$VPS_MODE" == "2" ] && [[ "$NAT_SUB_PORT" =~ ^[0-9]+$ ]]; then
+        port="$NAT_SUB_PORT"
+        echo "$port" > "$port_file"
+        open_firewall_port "$port"
+        echo "$port"
+        return
+    fi
+
     if [ -f "$port_file" ]; then
         port=$(cat "$port_file" | tr -d '\n\r ')
     fi
@@ -338,6 +391,8 @@ if [ "$ACTION" == "uninstall" ]; then
 fi
 
 function quicktunnel_all_in_one() {
+    select_vps_mode
+
     clear
     echo -e "${CYAN}==================================================================${NC}"
     echo -e "${GREEN}   一键全协议梭哈部署启动中 (14协议全栈 + 0-RTT + 4K内核调优)${NC}"
@@ -1098,7 +1153,7 @@ EOF
         echo "vless://${uuid}@${d}:443?encryption=none&security=tls&sni=${argo_domain}&type=ws&host=${argo_domain}&path=%2F${urlpath_vless}%3Fed%3D2048#${pname}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname}"
+- name: "${pname}"
     type: vless
     server: ${d}
     port: 443
@@ -1126,7 +1181,7 @@ EOF
         echo "trojan://${uuid}@${d}:443?security=tls&sni=${argo_domain}&type=ws&host=${argo_domain}&path=%2F${urlpath_trojan}%3Fed%3D2048#${pname}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname}"
+- name: "${pname}"
     type: trojan
     server: ${d}
     port: 443
@@ -1163,7 +1218,7 @@ EOF
         echo "vless://${uuid}@${direct_host}:${port_reality}?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.bing.com&fp=chrome&pbk=${reality_pub}&sid=${reality_sid}&type=tcp&headerType=none&tfo=1#${pname_rel}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_rel")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_rel}"
+- name: "${pname_rel}"
     type: vless
     server: ${direct_yaml_host}
     port: ${port_reality}
@@ -1185,7 +1240,7 @@ EOF
         echo "vless://${uuid}@${direct_host}:${port_rel_grpc}?encryption=none&security=reality&sni=www.bing.com&fp=chrome&pbk=${reality_pub}&sid=${reality_sid}&type=grpc&serviceName=${grpc_service}&mode=gun&tfo=1#${pname_rel_grpc}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_rel_grpc")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_rel_grpc}"
+- name: "${pname_rel_grpc}"
     type: vless
     server: ${direct_yaml_host}
     port: ${port_rel_grpc}
@@ -1208,7 +1263,7 @@ EOF
         echo "anytls://${password_all}@${direct_host}:${port_anytls}?sni=www.bing.com&insecure=1&tfo=1#${pname_any}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_any")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_any}"
+- name: "${pname_any}"
     type: anytls
     server: ${direct_yaml_host}
     port: ${port_anytls}
@@ -1225,7 +1280,7 @@ EOF
         echo "hysteria2://${password_all}@${direct_host}:${port_hy2}?sni=www.bing.com&insecure=1#${pname_hy2}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_hy2")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_hy2}"
+- name: "${pname_hy2}"
     type: hysteria2
     server: ${direct_yaml_host}
     port: ${port_hy2}
@@ -1233,7 +1288,7 @@ EOF
     sni: www.bing.com
     skip-cert-verify: true
     alpn:
-      - h3
+- h3
 EOF
 
         # (F) TUIC v5 直连节点
@@ -1241,14 +1296,14 @@ EOF
         echo "tuic://${uuid}:${password_all}@${direct_host}:${port_tuic}?congestion_control=bbr&alpn=h3&sni=www.bing.com&udp_relay_mode=native&reduce_rtt=1&allow_insecure=1#${pname_tuic}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_tuic")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_tuic}"
+- name: "${pname_tuic}"
     type: tuic
     server: ${direct_yaml_host}
     port: ${port_tuic}
     uuid: ${uuid}
     password: "${password_all}"
     alpn:
-      - h3
+- h3
     disable-sni: false
     reduce-rtt: true
     udp-relay-mode: native
@@ -1284,7 +1339,7 @@ EOF
             local pname_mieru="${node_tag}-Mieru"
             proxy_names+=("$pname_mieru")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_mieru}"
+- name: "${pname_mieru}"
     type: mieru
     server: ${direct_yaml_host}
     port: ${port_mieru}
@@ -1302,7 +1357,7 @@ EOF
             local pname_sudoku="${node_tag}-Sudoku"
             proxy_names+=("$pname_sudoku")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_sudoku}"
+- name: "${pname_sudoku}"
     type: sudoku
     server: ${direct_yaml_host}
     port: ${port_sudoku}
@@ -1330,7 +1385,7 @@ EOF
         echo "$ss_v6_uri" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_ss6")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_ss6}"
+- name: "${pname_ss6}"
     type: ss
     server: "${server_ipv6}"
     port: ${port_ss_v6}
@@ -1348,7 +1403,7 @@ EOF
             local pname_snell_v4="${node_tag}-Snell-IPv4"
             proxy_names+=("$pname_snell_v4")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_snell_v4}"
+- name: "${pname_snell_v4}"
     type: snell
     server: ${server_ip}
     port: ${port_snell}
@@ -1366,7 +1421,7 @@ EOF
             local pname_snell_v6="${node_tag}-Snell-IPv6"
             proxy_names+=("$pname_snell_v6")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
-  - name: "${pname_snell_v6}"
+- name: "${pname_snell_v6}"
     type: snell
     ip-version: ipv6
     server: "${server_ipv6}"
@@ -1384,7 +1439,7 @@ EOF
 
     cat >> /opt/suoha_quick/clash.yaml <<EOF
 proxy-groups:
-  - name: PROXY
+- name: PROXY
     type: select
     proxies:
 EOF
@@ -1395,7 +1450,7 @@ EOF
 
     cat >> /opt/suoha_quick/clash.yaml <<EOF
 rules:
-  - MATCH,PROXY
+- MATCH,PROXY
 EOF
 
     show_progress 98 "正在编码 Base64 订阅并拉起本地 HTTP 订阅服务..."
@@ -1424,6 +1479,11 @@ EOF
     local sub_online_url="http://${sub_host}:${sub_port}/${sub_token}/sub.txt"
     local clash_online_url="http://${sub_host}:${sub_port}/${sub_token}/clash.yaml"
 
+    local vps_mode_label="独立IP VPS"
+    if [ "$VPS_MODE" == "2" ]; then
+        vps_mode_label="NAT VPS (自定义订阅端口: ${sub_port})"
+    fi
+
     local cc_active
     cc_active=$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo "default")
     local qdisc_active
@@ -1435,6 +1495,7 @@ EOF
 
     cat > /opt/suoha_quick/v2ray.txt <<EOF
 ======================== 一键全协议梭哈节点列表 ========================
+[运行模式]: ${vps_mode_label}
 [核心运行状态]:
   ├─ 1080P/4K 内核网络调优 : 拥塞控制=${cc_active} | 队列=${qdisc_active} | 缓冲上限=${rmem_mb}MB | TFO=${tfo_active}
   ├─ 官方 Sing-box 主力进程 : ${sb_status} (含 Naive / WS EarlyData 2048 / TUIC 0-RTT)
@@ -1466,6 +1527,7 @@ $(echo -e "${snell_display_lines:-未检测到可用公网 IP，跳过 Snell 生
 
 ======================== 客户端订阅及导入链接 ========================
 本机固定订阅端口: ${sub_port} | 随机安全路径: /${sub_token} (已永久保存，重新梭哈无需重新导入)
+
 
 1. 通用在线订阅链接 (v2rayN / NekoBox / Shadowrocket / Karing):
 ${sub_online_url}
