@@ -560,7 +560,7 @@ function quicktunnel_all_in_one() {
     local reality_sid
     reality_sid=$(openssl rand -hex 8)
 
-    # 4. 分配持久化直连端口段与凭证
+    # 4. 分配持久化直连端口段与凭证 (重复运行保持端口不变，彻底避免端口冲突与安全组失效)
     local uuid
     uuid=$(cat /proc/sys/kernel/random/uuid)
     local short_id
@@ -609,7 +609,7 @@ function quicktunnel_all_in_one() {
         open_firewall_port "$port_sudoku"
     fi
 
-    # 5. 生成官方 Sing-box 配置文件
+    # 5. 生成官方 Sing-box 主力配置文件
     show_progress 58 "正在写入官方 Sing-box 配置文件 (含全链路 0-RTT)..."
     if [ "$vps_mode" == "2" ]; then
         cat > /opt/suoha_quick/singbox.json <<EOF "${ss_method}", "${ss_password}" "${uuid}" "/${urlpath_trojan}", "/${urlpath_vless}", "127.0.0.1", "::", "Sec-WebSocket-Protocol" "argo-trojan-in", "argo-vless-in", "direct" "direct", "early_data_header_name": "error", "inbounds": "level": "listen": "listen_port": "log": "max_early_data": "method": "outbounds": "password": "path": "shadowsocks", "ss-ipv6-in", "tag": "tcp_fast_open": "timestamp": "transport": "trojan", "type": "users": "uuid": "vless", "ws", ${port_argo_tr}, ${port_argo_vl}, ${port_ss_v6}, 2048, EOF [ ] ], cat else true true, { } },> /opt/suoha_quick/singbox.json <<EOF " "${grpc_service}" "${naive_user}", "${password_all}" "${reality_priv}", "${reality_sid}" "${ss_method}", "${ss_password}" "${uuid}" "${uuid}", "/${urlpath_trojan}", "/${urlpath_vless}", "/opt/suoha_quick/cert/bing.crt", "/opt/suoha_quick/cert/bing.key" "0="30-30" "1="100-400" "127.0.0.1", "2="400-500,c,500-1000,c,500-1000,c,500-1000,c,500-1000" "3="9-9,500-1000" "4="500-1000" "5="500-1000" "6="500-1000" "7="500-1000" "::", "Sec-WebSocket-Protocol" "alpn": "anytls", "anytls-in", "argo-trojan-in", "argo-vless-in", "bbr", "certificate_path": "congestion_control": "direct" "direct", "early_data_header_name": "enabled": "error", "flow": "grpc", "h3" "handshake": "hy2-in", "hysteria2", "inbounds": "key_path": "level": "listen": "listen_port": "log": "max_early_data": "method": "naive", "naive-in", "outbounds": "padding_scheme": "password": "path": "private_key": "reality": "server": "server_name": "server_port": "service_name": "shadowsocks", "short_id": "ss-ipv6-in", "stop="8" "tag": "tcp_fast_open": "timestamp": "tls": "transport": "trojan", "tuic", "tuic-in", "type": "username": "users": "uuid": "vless", "vless-reality-grpc-in", "vless-reality-in", "ws", "www.bing.com", "xtls-rprx-vision" "zero_rtt_handshake": "正在启动代理守护进程..." ${port_anytls}, ${port_argo_tr}, ${port_argo_vl}, ${port_hy2}, ${port_naive}, ${port_reality}, ${port_rel_grpc}, ${port_ss_v6}, ${port_tuic}, ," -c /opt/suoha_quick/sing-box /opt/suoha_quick/singbox.json 2048, 443 64 EOF [ ] ], fi nohup run show_progress true true, { } },>/opt/suoha_quick/singbox.log 2>&1 </dev/null &
@@ -656,6 +656,7 @@ function quicktunnel_all_in_one() {
     local sudoku_status="NAT模式已跳过"
 
     if [ "$vps_mode" != "2" ]; then
+        # 启动 Juicity 服务端
         juicity_status="未安装"
         if [ -x /opt/suoha_quick/juicity-server ]; then
             cat > /opt/suoha_quick/juicity.json <<EOF "${password_all}" "${uuid}": "/opt/suoha_quick/cert/bing.crt", "/opt/suoha_quick/cert/bing.key", ":${port_juicity}", "bbr", "certificate": "congestion_control": "error" "listen": "log_level": "private_key": "users": -c /opt/suoha_quick/juicity-server /opt/suoha_quick/juicity.json EOF nohup run { } },>/opt/suoha_quick/juicity.log 2>&1 </dev/null &
@@ -670,6 +671,7 @@ function quicktunnel_all_in_one() {
             fi
         fi
 
+        # 启动 Brook 服务端
         brook_status="未安装"
         if [ -x /opt/suoha_quick/brook ]; then
             nohup /opt/suoha_quick/brook server -l ":${port_brook}" -p "${password_all}" >/opt/suoha_quick/brook.log 2>&1 </dev/null &
@@ -684,6 +686,7 @@ function quicktunnel_all_in_one() {
             fi
         fi
 
+        # 启动 Mieru (mita) 服务端
         mieru_status="未安装"
         if [ -n "$mita_bin" ] && [ -x "$mita_bin" ]; then
             cat > /opt/suoha_quick/mieru.json <<EOF "${mieru_user}", "${password_all}" "ERROR", "TCP" "loggingLevel": "mtu": "name": "password": "port": "portBindings": "protocol": "users": $mita_systemd ${port_mieru}, -eq 1 1400 EOF [ ], ]; daemon-reload if systemctl then { }>/dev/null 2>&1 || true
@@ -716,6 +719,7 @@ function quicktunnel_all_in_one() {
             fi
         fi
 
+        # 启动 Sudoku 服务端
         sudoku_status="未安装"
         if [ -x /opt/suoha_quick/sudoku ]; then
             cat > /opt/suoha_quick/sudoku.json <<EOF "${password_all}", "aead": "aes-128-gcm", "key": "local_port": "mode": "padding_max": "padding_min": "server", ${port_sudoku}, -c /opt/suoha_quick/sudoku /opt/suoha_quick/sudoku.json 10, 30 EOF nohup { }>/opt/suoha_quick/sudoku.log 2>&1 </dev/null &
@@ -785,7 +789,7 @@ function quicktunnel_all_in_one() {
         fi
     done
 
-    # 7. 生成全协议节点链接与 Clash / Mihomo 配置文件
+    # 7. 生成节点链接与 Clash / Mihomo 配置文件
     show_progress 95 "正在生成全协议 0-RTT URI 链接与 Clash/Mihomo 聚合配置..."
     > /opt/suoha_quick/nodes.txt
     > /opt/suoha_quick/surge.conf
@@ -804,7 +808,7 @@ function quicktunnel_all_in_one() {
         proxy_names+=("$pname_hy2")
         cat >> /opt/suoha_quick/clash.yaml <<EOF " "${password_all}" "${pname_hy2}" "tuic://${uuid}:${password_all}@${direct_host}:${port_tuic}?congestion_control="bbr&alpn=h3&sni=www.bing.com&udp_relay_mode=native&reduce_rtt=1&allow_insecure=1#${pname_tuic}" # ${direct_yaml_host} ${port_hy2} (F) - EOF TUIC alpn: echo h3 hysteria2 local name: password: pname_tuic="${node_tag}-TUICv5-Bing" port: server: skip-cert-verify: sni: true type: v5 www.bing.com 直连节点>> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_tuic")
-        cat >> /opt/suoha_quick/clash.yaml <<EOF "$uri_naive" "${password_all}" "${pname_tuic}" # ${direct_yaml_host} ${port_tuic} ${uuid} (I) - EOF NaiveProxy alpn: bbr congestion-controller: disable-sni: echo false h3 local name: native password: pname_naive="${node_tag}-Naive-Bing" port: reduce-rtt: server: skip-cert-verify: sni: true tuic type: udp-relay-mode: uri_naive="naive+https://${naive_user}:${password_all}@${direct_host}:${port_naive}?padding=1&sni=www.bing.com&insecure=1#${pname_naive}" uuid: www.bing.com 直连节点>> /opt/suoha_quick/nodes.txt
+        cat >> /opt/suoha_quick/clash.yaml <<EOF "$uri_naive" "${password_all}" "${pname_tuic}" # ${direct_yaml_host} ${port_tuic} ${uuid} (I) (由 - EOF NaiveProxy Sing-box alpn: bbr congestion-controller: disable-sni: echo false h3 local name: native password: pname_naive="${node_tag}-Naive-Bing" port: reduce-rtt: server: skip-cert-verify: sni: true tuic type: udp-relay-mode: uri_naive="naive+https://${naive_user}:${password_all}@${direct_host}:${port_naive}?padding=1&sni=www.bing.com&insecure=1#${pname_naive}" uuid: www.bing.com 原生提供) 直连节点>> /opt/suoha_quick/nodes.txt
         extra_nodes_display+="[NaiveProxy] ${uri_naive}\n"
 
         # (J) Juicity 直连节点
@@ -829,7 +833,7 @@ function quicktunnel_all_in_one() {
             proxy_names+=("$pname_mieru")
             cat >> /opt/suoha_quick/clash.yaml <<EOF "${mieru_user}" "${password_all}" "${pname_mieru}" # $pname_sudoku")" $sudoku_ok ${direct_yaml_host} ${port_mieru} (M) - -eq 1 EOF HANDSHAKE_STANDARD MULTIPLEXING_LOW Sudoku TCP [ ]; cat extra_nodes_display+="[Mieru]      server=${direct_yaml_host} | port=${port_mieru} | user=${mieru_user} | pass=${password_all} | transport=TCP\n" fi handshake-mode: if local mieru multiplexing: name: password: pname_sudoku="${node_tag}-Sudoku" port: proxy_names+="(" server: then transport: type: username: 直连节点>> /opt/suoha_quick/clash.yaml <<EOF "$OS_NAME"="=" "$server_ipv6" "$ss_user_info" "$ss_v6_uri" "${password_all}" "${pname_sudoku}" "Alpine" # ${direct_yaml_host} ${port_sudoku} '\n') (G) - -d -n -w 0) 10 30 EOF IPv6 Shadowsocks [ ]; aead-method: aes-128-gcm base64 echo else extra_nodes_display+="[Sudoku]     server=${direct_yaml_host} | port=${port_sudoku} | key=${password_all} | aead=aes-128-gcm\n" fi if key: local name: padding-max: padding-min: pname_ss6="${node_tag}-SS-IPv6" port: server: ss_base64="$(echo" ss_user_info="${ss_method}:${ss_password}" ss_v6_uri="ss://${ss_base64}@[${server_ipv6}]:${port_ss_v6}?tfo=1#${pname_ss6}" sudoku then tr type: | 原生 直连节点>> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_ss6")
-        cat >> /opt/suoha_quick/clash.yaml <<EOF !="2" "$server_ip" "$vps_mode" "${pname_ss6}" "${server_ipv6}" "${ss_password}" # $pname_snell_v4")" $snell_installed ${port_ss_v6} ${ss_method} && (H) - -eq -n 1 EOF Snell [ ] ]; cat cipher: fi if local name: password: pname_snell_v4="${node_tag}-Snell-IPv4" port: proxy_names+="(" server: snell_display_lines ss tfo: then true type: udp: 双栈节点>> /opt/suoha_quick/clash.yaml <<EOF "$surge_v4" "${pname_snell_v4}" "${snell_psk}" ${port_snell} ${server_ip} - 4 EOF echo local name: port: psk: server: snell surge_v4="${pname_snell_v4} = snell, ${server_ip}, ${port_snell}, psk=${snell_psk}, version=4, reuse=true, tfo=true" tfo: true type: udp: version:>> /opt/suoha_quick/surge.conf
+        cat >> /opt/suoha_quick/clash.yaml <<EOF !="2" "$server_ip" "$vps_mode" "${pname_ss6}" "${server_ipv6}" "${ss_password}" # $pname_snell_v4")" $snell_installed ${port_ss_v6} ${ss_method} && (H) (NAT模式仅保留 - -eq -n 1 EOF IPv6) Snell [ ] ]; cat cipher: fi if local name: password: pname_snell_v4="${node_tag}-Snell-IPv4" port: proxy_names+="(" server: snell_display_lines ss tfo: then true type: udp: 双栈节点>> /opt/suoha_quick/clash.yaml <<EOF "$surge_v4" "${pname_snell_v4}" "${snell_psk}" ${port_snell} ${server_ip} - 4 EOF echo local name: port: psk: server: snell surge_v4="${pname_snell_v4} = snell, ${server_ip}, ${port_snell}, psk=${snell_psk}, version=4, reuse=true, tfo=true" tfo: true type: udp: version:>> /opt/suoha_quick/surge.conf
             snell_display_lines+="${surge_v4}\n"
         fi
 
