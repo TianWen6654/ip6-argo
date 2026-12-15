@@ -230,6 +230,18 @@ function safe_kill_pidfile() {
     fi
 }
 
+function safe_kill_python_proc() {
+    local keyword="$1"
+    local pid
+    for pid in $(pidof python3 2>/dev/null); do
+        if [ "$pid" != "$$" ] && [ "$pid" != "$PPID" ]; then
+            if tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null | grep -qF "$keyword"; then
+                kill -9 "$pid" >/dev/null 2>&1
+            fi
+        fi
+    done
+}
+
 function start_sub_server() {
     local web_dir="$1"
     local port="$2"
@@ -238,9 +250,7 @@ function start_sub_server() {
     if command -v fuser >/dev/null 2>&1; then
         fuser -k "${port}/tcp" >/dev/null 2>&1
     fi
-    if command -v pkill >/dev/null 2>&1; then
-        pkill -9 -f "http.server ${port}" >/dev/null 2>&1
-    fi
+    safe_kill_python_proc "http.server ${port}"
     sleep 0.5
 
     if [ -x "$(command -v python3)" ]; then
@@ -282,9 +292,8 @@ function stop_all_services() {
     safe_kill_pidfile "/opt/suoha_quick/sudoku.pid"
     safe_kill_pidfile "/opt/suoha_quick/sub_http.pid"
 
-    if command -v pkill >/dev/null 2>&1; then
-        pkill -9 -f "/opt/suoha_quick/" >/dev/null 2>&1 || true
-    fi
+    safe_kill_python_proc "argo_router.py"
+    safe_kill_python_proc "/var/www/suoha_sub"
 
     if command -v killall >/dev/null 2>&1; then
         killall -9 sing-box cloudflared-linux snell-server snell-server-v6 juicity-server brook mita sudoku >/dev/null 2>&1
