@@ -1153,7 +1153,7 @@ EOF
         echo "vless://${uuid}@${d}:443?encryption=none&security=tls&sni=${argo_domain}&type=ws&host=${argo_domain}&path=%2F${urlpath_vless}%3Fed%3D2048#${pname}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname}"
+  - name: "${pname}"
     type: vless
     server: ${d}
     port: 443
@@ -1181,7 +1181,7 @@ EOF
         echo "trojan://${uuid}@${d}:443?security=tls&sni=${argo_domain}&type=ws&host=${argo_domain}&path=%2F${urlpath_trojan}%3Fed%3D2048#${pname}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname}"
+  - name: "${pname}"
     type: trojan
     server: ${d}
     port: 443
@@ -1225,7 +1225,7 @@ EOF
         echo "vless://${uuid}@${direct_host}:${port_reality}?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.bing.com&fp=chrome&pbk=${reality_pub}&sid=${reality_sid}&type=tcp&headerType=none&tfo=1#${pname_rel}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_rel")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_rel}"
+  - name: "${pname_rel}"
     type: vless
     server: "${direct_yaml_host}"
     port: ${port_reality}
@@ -1247,7 +1247,7 @@ EOF
         echo "vless://${uuid}@${direct_host}:${port_rel_grpc}?encryption=none&security=reality&sni=www.bing.com&fp=chrome&pbk=${reality_pub}&sid=${reality_sid}&type=grpc&serviceName=${grpc_service}&mode=gun&tfo=1#${pname_rel_grpc}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_rel_grpc")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_rel_grpc}"
+  - name: "${pname_rel_grpc}"
     type: vless
     server: "${direct_yaml_host}"
     port: ${port_rel_grpc}
@@ -1270,7 +1270,7 @@ EOF
         echo "anytls://${password_all}@${direct_host}:${port_anytls}?sni=www.bing.com&insecure=1&tfo=1#${pname_any}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_any")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_any}"
+  - name: "${pname_any}"
     type: anytls
     server: "${direct_yaml_host}"
     port: ${port_anytls}
@@ -1287,7 +1287,7 @@ EOF
         echo "hysteria2://${password_all}@${direct_host}:${port_hy2}?sni=www.bing.com&insecure=1#${pname_hy2}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_hy2")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_hy2}"
+  - name: "${pname_hy2}"
     type: hysteria2
     server: "${direct_yaml_host}"
     port: ${port_hy2}
@@ -1295,7 +1295,7 @@ EOF
     sni: www.bing.com
     skip-cert-verify: true
     alpn:
-- h3
+      - h3
 EOF
 
         # (F) TUIC v5 直连节点
@@ -1303,14 +1303,14 @@ EOF
         echo "tuic://${uuid}:${password_all}@${direct_host}:${port_tuic}?congestion_control=bbr&alpn=h3&sni=www.bing.com&udp_relay_mode=native&reduce_rtt=1&allow_insecure=1#${pname_tuic}" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_tuic")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_tuic}"
+  - name: "${pname_tuic}"
     type: tuic
     server: "${direct_yaml_host}"
     port: ${port_tuic}
     uuid: ${uuid}
     password: "${password_all}"
     alpn:
-- h3
+      - h3
     disable-sni: false
     reduce-rtt: true
     udp-relay-mode: native
@@ -1346,7 +1346,7 @@ EOF
             local pname_mieru="${node_tag}-Mieru"
             proxy_names+=("$pname_mieru")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_mieru}"
+  - name: "${pname_mieru}"
     type: mieru
     server: "${direct_yaml_host}"
     port: ${port_mieru}
@@ -1364,7 +1364,7 @@ EOF
             local pname_sudoku="${node_tag}-Sudoku"
             proxy_names+=("$pname_sudoku")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_sudoku}"
+  - name: "${pname_sudoku}"
     type: sudoku
     server: "${direct_yaml_host}"
     port: ${port_sudoku}
@@ -1392,7 +1392,7 @@ EOF
         echo "$ss_v6_uri" >> /opt/suoha_quick/nodes.txt
         proxy_names+=("$pname_ss6")
         cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_ss6}"
+  - name: "${pname_ss6}"
     type: ss
     server: "${server_ipv6}"
     port: ${port_ss_v6}
@@ -1410,7 +1410,7 @@ EOF
             local pname_snell_v4="${node_tag}-Snell-IPv4"
             proxy_names+=("$pname_snell_v4")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_snell_v4}"
+  - name: "${pname_snell_v4}"
     type: snell
     server: ${server_ip}
     port: ${port_snell}
@@ -1428,7 +1428,7 @@ EOF
             local pname_snell_v6="${node_tag}-Snell-IPv6"
             proxy_names+=("$pname_snell_v6")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
-- name: "${pname_snell_v6}"
+  - name: "${pname_snell_v6}"
     type: snell
     ip-version: ipv6
     server: "${server_ipv6}"
@@ -1446,7 +1446,7 @@ EOF
 
     cat >> /opt/suoha_quick/clash.yaml <<EOF
 proxy-groups:
-- name: PROXY
+  - name: PROXY
     type: select
     proxies:
 EOF
@@ -1457,7 +1457,7 @@ EOF
 
     cat >> /opt/suoha_quick/clash.yaml <<EOF
 rules:
-- MATCH,PROXY
+  - MATCH,PROXY
 EOF
 
     show_progress 98 "正在编码 Base64 订阅并拉起本地 HTTP 订阅服务..."
