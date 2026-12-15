@@ -1,5 +1,5 @@
 #!/bin/bash
-# onekey suoha - Full Protocol Edition (独立IP/NAT双模式 + 免端口Argo订阅 + 全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo三路复用 + 5优选域名 + 固定端口段隔离 + 随机订阅路径 + 14协议全栈)
+# onekey suoha - Full Protocol Edition (独立IP全栈/NAT精简双模式 + 免端口Argo订阅 + 全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo三路复用 + 5优选域名 + 固定端口段隔离 + 随机订阅路径)
 
 export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
 
@@ -344,8 +344,8 @@ function quicktunnel_all_in_one() {
     echo -e "${GREEN}   一键全协议梭哈部署脚本 (14协议全栈 + 0-RTT + 4K内核调优)${NC}"
     echo -e "${CYAN}==================================================================${NC}"
     echo -e "${YELLOW}请选择当前 VPS 网络类型：${NC}"
-    echo -e "  ${GREEN}1.${NC} 独立IP VPS (按原有适配安装，固定端口提供 HTTP 订阅)"
-    echo -e "  ${GREEN}2.${NC} NAT VPS    (复用 Argo 隧道提供免端口 HTTPS 订阅)"
+    echo -e "  ${GREEN}1.${NC} 独立IP VPS (部署全部 14 协议，固定端口提供 HTTP 订阅)"
+    echo -e "  ${GREEN}2.${NC} NAT VPS    (仅保留 Argo 节点与 IPv6 节点，复用 Argo 免端口 HTTPS 订阅)"
     echo -e "${CYAN}==================================================================${NC}"
 
     local vps_mode=""
@@ -355,9 +355,9 @@ function quicktunnel_all_in_one() {
         vps_mode="1"
     fi
 
-    local mode_desc="独立IP VPS (固定端口订阅)"
+    local mode_desc="独立IP VPS (全协议 + 固定端口订阅)"
     if [ "$vps_mode" == "2" ]; then
-        mode_desc="NAT VPS (Argo 隧道免端口 HTTPS 订阅)"
+        mode_desc="NAT VPS (仅 Argo + IPv6 节点 + 免端口 HTTPS 订阅)"
     fi
 
     echo -e "\n已选择模式: ${GREEN}${mode_desc}${NC}\n"
@@ -430,7 +430,7 @@ function quicktunnel_all_in_one() {
         sb_version="1.12.12"
     fi
 
-    show_progress 18 "正在下载官方 Sing-box v${sb_version} 主力核心 (含 Naive)..."
+    show_progress 18 "正在下载官方 Sing-box v${sb_version} 主力核心..."
     curl -sL "https://github.com/SagerNet/sing-box/releases/download/v${sb_version}/sing-box-${sb_version}-${arch_sb}.tar.gz" -o sb.tar.gz
     tar -xzf sb.tar.gz >/dev/null 2>&1
     mv "sing-box-${sb_version}-${arch_sb}/sing-box" /opt/suoha_quick/sing-box 2>/dev/null
@@ -446,85 +446,89 @@ function quicktunnel_all_in_one() {
     fi
     rm -f snell.zip
 
-    show_progress 35 "正在下载 Juicity 服务端..."
-    curl -sL "https://github.com/juicity/juicity/releases/latest/download/juicity-${arch_juicity}.zip" -o juicity.zip
-    if [ -s juicity.zip ] && unzip -t juicity.zip >/dev/null 2>&1; then
-        mkdir -p /opt/suoha_quick/tmp_juicity
-        unzip -oq juicity.zip -d /opt/suoha_quick/tmp_juicity >/dev/null 2>&1
-        local jbin
-        jbin=$(find /opt/suoha_quick/tmp_juicity -type f -name "juicity-server" | head -n 1)
-        [ -n "$jbin" ] && mv "$jbin" /opt/suoha_quick/juicity-server
-        rm -rf /opt/suoha_quick/tmp_juicity
-    fi
-    rm -f juicity.zip
-
-    show_progress 40 "正在下载 Brook 服务端..."
-    curl -sL "https://github.com/txthinking/brook/releases/latest/download/brook_${arch_brook}" -o /opt/suoha_quick/brook
-
-    show_progress 44 "正在下载并安装 Mieru (mita) 官方服务端..."
     local mita_bin=""
     local mita_systemd=0
-    local mita_deb_url
-    mita_deb_url=$(curl -s "https://api.github.com/repos/enfein/mieru/releases/latest" \
-        | grep -oE "https://github\.com/enfein/mieru/releases/download/[^\"]*mita_[^\"]*_${arch_mita}\.deb\"" \
-        | tr -d '"' | head -n 1)
-    if [ -n "$mita_deb_url" ]; then
-        mkdir -p /opt/suoha_quick/tmp_mita
-        curl -sL "$mita_deb_url" -o /opt/suoha_quick/tmp_mita/mita.deb
-        if [ -s /opt/suoha_quick/tmp_mita/mita.deb ]; then
-            if command -v dpkg >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1; then
-                dpkg -i /opt/suoha_quick/tmp_mita/mita.deb >/dev/null 2>&1 || true
-                if command -v mita >/dev/null 2>&1; then
-                    mita_bin=$(command -v mita)
-                    mita_systemd=1
-                fi
-            fi
-            if [ -z "$mita_bin" ]; then
-                if command -v dpkg-deb >/dev/null 2>&1; then
-                    dpkg-deb -x /opt/suoha_quick/tmp_mita/mita.deb /opt/suoha_quick/tmp_mita/extract >/dev/null 2>&1
-                elif command -v ar >/dev/null 2>&1; then
-                    (cd /opt/suoha_quick/tmp_mita && ar x mita.deb && mkdir -p extract && tar -xf data.tar.* -C extract) >/dev/null 2>&1
-                fi
-                local mbin
-                mbin=$(find /opt/suoha_quick/tmp_mita/extract -type f -name "mita" 2>/dev/null | head -n 1)
-                if [ -n "$mbin" ]; then
-                    mv -f "$mbin" /opt/suoha_quick/mita
-                    chmod +x /opt/suoha_quick/mita
-                    mita_bin="/opt/suoha_quick/mita"
-                fi
-            fi
-        fi
-        rm -rf /opt/suoha_quick/tmp_mita
-    fi
 
-    show_progress 47 "正在下载 Sudoku 服务端..."
-    local sudoku_url
-    sudoku_url=$(curl -s "https://api.github.com/repos/SUDOKU-ASCII/sudoku/releases/latest" | grep -oE "https://github\.com/SUDOKU-ASCII/sudoku/releases/download/[^\"]*${arch_sudoku}[^\"]*" | head -n 1)
-    if [ -n "$sudoku_url" ]; then
-        if [[ "$sudoku_url" == *.tar.gz ]]; then
-            curl -sL "$sudoku_url" -o sudoku.tar.gz
-            if [ -s sudoku.tar.gz ] && tar -tzf sudoku.tar.gz >/dev/null 2>&1; then
-                mkdir -p /opt/suoha_quick/tmp_sudoku
-                tar -xzf sudoku.tar.gz -C /opt/suoha_quick/tmp_sudoku >/dev/null 2>&1
-                local sbin
-                sbin=$(find /opt/suoha_quick/tmp_sudoku -type f -name "*sudoku*" | head -n 1)
-                [ -n "$sbin" ] && mv "$sbin" /opt/suoha_quick/sudoku
-                rm -rf /opt/suoha_quick/tmp_sudoku
+    # 仅在独立IP模式下下载 Juicity / Brook / Mieru / Sudoku，NAT 模式跳过以节省资源
+    if [ "$vps_mode" != "2" ]; then
+        show_progress 35 "正在下载 Juicity 服务端..."
+        curl -sL "https://github.com/juicity/juicity/releases/latest/download/juicity-${arch_juicity}.zip" -o juicity.zip
+        if [ -s juicity.zip ] && unzip -t juicity.zip >/dev/null 2>&1; then
+            mkdir -p /opt/suoha_quick/tmp_juicity
+            unzip -oq juicity.zip -d /opt/suoha_quick/tmp_juicity >/dev/null 2>&1
+            local jbin
+            jbin=$(find /opt/suoha_quick/tmp_juicity -type f -name "juicity-server" | head -n 1)
+            [ -n "$jbin" ] && mv "$jbin" /opt/suoha_quick/juicity-server
+            rm -rf /opt/suoha_quick/tmp_juicity
+        fi
+        rm -f juicity.zip
+
+        show_progress 40 "正在下载 Brook 服务端..."
+        curl -sL "https://github.com/txthinking/brook/releases/latest/download/brook_${arch_brook}" -o /opt/suoha_quick/brook
+
+        show_progress 44 "正在下载并安装 Mieru (mita) 官方服务端..."
+        local mita_deb_url
+        mita_deb_url=$(curl -s "https://api.github.com/repos/enfein/mieru/releases/latest" \
+            | grep -oE "https://github\.com/enfein/mieru/releases/download/[^\"]*mita_[^\"]*_${arch_mita}\.deb\"" \
+            | tr -d '"' | head -n 1)
+        if [ -n "$mita_deb_url" ]; then
+            mkdir -p /opt/suoha_quick/tmp_mita
+            curl -sL "$mita_deb_url" -o /opt/suoha_quick/tmp_mita/mita.deb
+            if [ -s /opt/suoha_quick/tmp_mita/mita.deb ]; then
+                if command -v dpkg >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1; then
+                    dpkg -i /opt/suoha_quick/tmp_mita/mita.deb >/dev/null 2>&1 || true
+                    if command -v mita >/dev/null 2>&1; then
+                        mita_bin=$(command -v mita)
+                        mita_systemd=1
+                    fi
+                fi
+                if [ -z "$mita_bin" ]; then
+                    if command -v dpkg-deb >/dev/null 2>&1; then
+                        dpkg-deb -x /opt/suoha_quick/tmp_mita/mita.deb /opt/suoha_quick/tmp_mita/extract >/dev/null 2>&1
+                    elif command -v ar >/dev/null 2>&1; then
+                        (cd /opt/suoha_quick/tmp_mita && ar x mita.deb && mkdir -p extract && tar -xf data.tar.* -C extract) >/dev/null 2>&1
+                    fi
+                    local mbin
+                    mbin=$(find /opt/suoha_quick/tmp_mita/extract -type f -name "mita" 2>/dev/null | head -n 1)
+                    if [ -n "$mbin" ]; then
+                        mv -f "$mbin" /opt/suoha_quick/mita
+                        chmod +x /opt/suoha_quick/mita
+                        mita_bin="/opt/suoha_quick/mita"
+                    fi
+                fi
             fi
-            rm -f sudoku.tar.gz
-        elif [[ "$sudoku_url" == *.zip ]]; then
-            curl -sL "$sudoku_url" -o sudoku.zip
-            if [ -s sudoku.zip ] && unzip -t sudoku.zip >/dev/null 2>&1; then
-                mkdir -p /opt/suoha_quick/tmp_sudoku
-                unzip -oq sudoku.zip -d /opt/suoha_quick/tmp_sudoku >/dev/null 2>&1
-                local sbin
-                sbin=$(find /opt/suoha_quick/tmp_sudoku -type f -name "*sudoku*" | head -n 1)
-                [ -n "$sbin" ] && mv "$sbin" /opt/suoha_quick/sudoku
-                rm -rf /opt/suoha_quick/tmp_sudoku
+            rm -rf /opt/suoha_quick/tmp_mita
+        fi
+
+        show_progress 47 "正在下载 Sudoku 服务端..."
+        local sudoku_url
+        sudoku_url=$(curl -s "https://api.github.com/repos/SUDOKU-ASCII/sudoku/releases/latest" | grep -oE "https://github\.com/SUDOKU-ASCII/sudoku/releases/download/[^\"]*${arch_sudoku}[^\"]*" | head -n 1)
+        if [ -n "$sudoku_url" ]; then
+            if [[ "$sudoku_url" == *.tar.gz ]]; then
+                curl -sL "$sudoku_url" -o sudoku.tar.gz
+                if [ -s sudoku.tar.gz ] && tar -tzf sudoku.tar.gz >/dev/null 2>&1; then
+                    mkdir -p /opt/suoha_quick/tmp_sudoku
+                    tar -xzf sudoku.tar.gz -C /opt/suoha_quick/tmp_sudoku >/dev/null 2>&1
+                    local sbin
+                    sbin=$(find /opt/suoha_quick/tmp_sudoku -type f -name "*sudoku*" | head -n 1)
+                    [ -n "$sbin" ] && mv "$sbin" /opt/suoha_quick/sudoku
+                    rm -rf /opt/suoha_quick/tmp_sudoku
+                fi
+                rm -f sudoku.tar.gz
+            elif [[ "$sudoku_url" == *.zip ]]; then
+                curl -sL "$sudoku_url" -o sudoku.zip
+                if [ -s sudoku.zip ] && unzip -t sudoku.zip >/dev/null 2>&1; then
+                    mkdir -p /opt/suoha_quick/tmp_sudoku
+                    unzip -oq sudoku.zip -d /opt/suoha_quick/tmp_sudoku >/dev/null 2>&1
+                    local sbin
+                    sbin=$(find /opt/suoha_quick/tmp_sudoku -type f -name "*sudoku*" | head -n 1)
+                    [ -n "$sbin" ] && mv "$sbin" /opt/suoha_quick/sudoku
+                    rm -rf /opt/suoha_quick/tmp_sudoku
+                fi
+                rm -f sudoku.zip
+            else
+                curl -sL "$sudoku_url" -o /opt/suoha_quick/sudoku
             fi
-            rm -f sudoku.zip
-        else
-            curl -sL "$sudoku_url" -o /opt/suoha_quick/sudoku
         fi
     fi
 
@@ -602,22 +606,87 @@ function quicktunnel_all_in_one() {
     local port_mieru=$((port_reality+10))
     local port_sudoku=$((port_reality+11))
 
-    open_firewall_port "$port_reality"
-    open_firewall_port "$port_rel_grpc"
-    open_firewall_port "$port_anytls"
-    open_firewall_port "$port_hy2"
-    open_firewall_port "$port_tuic"
     open_firewall_port "$port_snell"
     open_firewall_port "$port_ss_v6"
-    open_firewall_port "$port_naive"
-    open_firewall_port "$port_juicity"
-    open_firewall_port "$port_brook"
-    open_firewall_port "$port_mieru"
-    open_firewall_port "$port_sudoku"
+    if [ "$vps_mode" != "2" ]; then
+        open_firewall_port "$port_reality"
+        open_firewall_port "$port_rel_grpc"
+        open_firewall_port "$port_anytls"
+        open_firewall_port "$port_hy2"
+        open_firewall_port "$port_tuic"
+        open_firewall_port "$port_naive"
+        open_firewall_port "$port_juicity"
+        open_firewall_port "$port_brook"
+        open_firewall_port "$port_mieru"
+        open_firewall_port "$port_sudoku"
+    fi
 
-    # 5. 生成官方 Sing-box 主力全协议配置文件
-    show_progress 58 "正在写入官方 Sing-box 全协议配置 (含 Naive 与全链路 0-RTT)..."
-    cat > /opt/suoha_quick/singbox.json <<EOF
+    # 5. 生成官方 Sing-box 配置文件
+    show_progress 58 "正在写入官方 Sing-box 配置文件 (已开启全链路 0-RTT)..."
+    if [ "$vps_mode" == "2" ]; then
+        # NAT 模式：仅监听 Argo (VLESS/Trojan) 与 SS-IPv6
+        cat > /opt/suoha_quick/singbox.json <<EOF
+{
+  "log": {
+    "level": "error",
+    "timestamp": true
+  },
+  "inbounds": [
+    {
+      "type": "vless",
+      "tag": "argo-vless-in",
+      "listen": "127.0.0.1",
+      "listen_port": ${port_argo_vl},
+      "users": [
+        {
+          "uuid": "${uuid}"
+        }
+      ],
+      "transport": {
+        "type": "ws",
+        "path": "/${urlpath_vless}",
+        "max_early_data": 2048,
+        "early_data_header_name": "Sec-WebSocket-Protocol"
+      }
+    },
+    {
+      "type": "trojan",
+      "tag": "argo-trojan-in",
+      "listen": "127.0.0.1",
+      "listen_port": ${port_argo_tr},
+      "users": [
+        {
+          "password": "${uuid}"
+        }
+      ],
+      "transport": {
+        "type": "ws",
+        "path": "/${urlpath_trojan}",
+        "max_early_data": 2048,
+        "early_data_header_name": "Sec-WebSocket-Protocol"
+      }
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "ss-ipv6-in",
+      "listen": "::",
+      "listen_port": ${port_ss_v6},
+      "tcp_fast_open": true,
+      "method": "${ss_method}",
+      "password": "${ss_password}"
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "direct"
+    }
+  ]
+}
+EOF
+    else
+        # 独立IP 模式：全协议监听
+        cat > /opt/suoha_quick/singbox.json <<EOF
 {
   "log": {
     "level": "error",
@@ -824,8 +893,9 @@ function quicktunnel_all_in_one() {
   ]
 }
 EOF
+    fi
 
-    show_progress 64 "正在启动 Sing-box、Snell、Juicity、Brook、Mieru、Sudoku 守护进程..."
+    show_progress 64 "正在启动代理守护进程..."
     nohup /opt/suoha_quick/sing-box run -c /opt/suoha_quick/singbox.json >/opt/suoha_quick/singbox.log 2>&1 &
     local sb_pid=$!
     echo $sb_pid > /opt/suoha_quick/singbox.pid
@@ -883,13 +953,13 @@ EOF
     nohup python3 /opt/suoha_quick/argo_router.py >/dev/null 2>&1 &
     echo $! > /opt/suoha_quick/argo_router.pid
 
-    # 启动 Snell 双栈监听
+    # 启动 Snell 双栈监听 (独立IP模式或存在 IPv6 时启动)
     local snell_psk
     snell_psk=$(openssl rand -base64 24 | tr -dc 'a-zA-Z0-9' | head -c 24)
     local snell_installed=0
-    local snell_status="未安装"
+    local snell_status="未启用"
 
-    if [ -x /opt/suoha_quick/snell-server ]; then
+    if [ -x /opt/suoha_quick/snell-server ] && { [ "$vps_mode" != "2" ] || [ -n "$server_ipv6" ]; }; then
         cat > /opt/suoha_quick/snell.conf <<EOF
 [snell-server]
 listen = ::0:${port_snell}
@@ -916,11 +986,20 @@ EOF
         fi
     fi
 
-    # 启动 Juicity 服务端
+    # 独立IP模式启动 Juicity / Brook / Mieru / Sudoku
     local juicity_ok=0
-    local juicity_status="未安装"
-    if [ -x /opt/suoha_quick/juicity-server ]; then
-        cat > /opt/suoha_quick/juicity.json <<EOF
+    local juicity_status="NAT模式已跳过"
+    local brook_ok=0
+    local brook_status="NAT模式已跳过"
+    local mieru_ok=0
+    local mieru_status="NAT模式已跳过"
+    local sudoku_ok=0
+    local sudoku_status="NAT模式已跳过"
+
+    if [ "$vps_mode" != "2" ]; then
+        juicity_status="未安装"
+        if [ -x /opt/suoha_quick/juicity-server ]; then
+            cat > /opt/suoha_quick/juicity.json <<EOF
 {
   "listen": ":${port_juicity}",
   "users": {
@@ -932,39 +1011,35 @@ EOF
   "log_level": "error"
 }
 EOF
-        nohup /opt/suoha_quick/juicity-server run -c /opt/suoha_quick/juicity.json >/opt/suoha_quick/juicity.log 2>&1 &
-        local juicity_pid=$!
-        echo $juicity_pid > /opt/suoha_quick/juicity.pid
-        sleep 0.4
-        if kill -0 "$juicity_pid" 2>/dev/null; then
-            juicity_ok=1
-            juicity_status="运行正常 (PID:${juicity_pid} | 端口:${port_juicity})"
-        else
-            juicity_status="启动失败: $(cat /opt/suoha_quick/juicity.log 2>/dev/null | tr '\n' ' ')"
+            nohup /opt/suoha_quick/juicity-server run -c /opt/suoha_quick/juicity.json >/opt/suoha_quick/juicity.log 2>&1 &
+            local juicity_pid=$!
+            echo $juicity_pid > /opt/suoha_quick/juicity.pid
+            sleep 0.4
+            if kill -0 "$juicity_pid" 2>/dev/null; then
+                juicity_ok=1
+                juicity_status="运行正常 (PID:${juicity_pid} | 端口:${port_juicity})"
+            else
+                juicity_status="启动失败: $(cat /opt/suoha_quick/juicity.log 2>/dev/null | tr '\n' ' ')"
+            fi
         fi
-    fi
 
-    # 启动 Brook 服务端
-    local brook_ok=0
-    local brook_status="未安装"
-    if [ -x /opt/suoha_quick/brook ]; then
-        nohup /opt/suoha_quick/brook server -l ":${port_brook}" -p "${password_all}" >/opt/suoha_quick/brook.log 2>&1 &
-        local brook_pid=$!
-        echo $brook_pid > /opt/suoha_quick/brook.pid
-        sleep 0.4
-        if kill -0 "$brook_pid" 2>/dev/null; then
-            brook_ok=1
-            brook_status="运行正常 (PID:${brook_pid} | 端口:${port_brook})"
-        else
-            brook_status="启动失败: $(cat /opt/suoha_quick/brook.log 2>/dev/null | tr '\n' ' ')"
+        brook_status="未安装"
+        if [ -x /opt/suoha_quick/brook ]; then
+            nohup /opt/suoha_quick/brook server -l ":${port_brook}" -p "${password_all}" >/opt/suoha_quick/brook.log 2>&1 &
+            local brook_pid=$!
+            echo $brook_pid > /opt/suoha_quick/brook.pid
+            sleep 0.4
+            if kill -0 "$brook_pid" 2>/dev/null; then
+                brook_ok=1
+                brook_status="运行正常 (PID:${brook_pid} | 端口:${port_brook})"
+            else
+                brook_status="启动失败: $(cat /opt/suoha_quick/brook.log 2>/dev/null | tr '\n' ' ')"
+            fi
         fi
-    fi
 
-    # 启动 Mieru (mita) 服务端
-    local mieru_ok=0
-    local mieru_status="未安装"
-    if [ -n "$mita_bin" ] && [ -x "$mita_bin" ]; then
-        cat > /opt/suoha_quick/mieru.json <<EOF
+        mieru_status="未安装"
+        if [ -n "$mita_bin" ] && [ -x "$mita_bin" ]; then
+            cat > /opt/suoha_quick/mieru.json <<EOF
 {
   "portBindings": [
     {
@@ -982,42 +1057,40 @@ EOF
   "mtu": 1400
 }
 EOF
-        if [ $mita_systemd -eq 1 ]; then
-            systemctl daemon-reload >/dev/null 2>&1 || true
-            systemctl enable --now mita >/dev/null 2>&1 || systemctl restart mita >/dev/null 2>&1 || true
-        else
-            mkdir -p /var/run/mita /etc/mita /var/cache/mita
-            nohup "$mita_bin" run >/opt/suoha_quick/mita.log 2>&1 &
-            echo $! > /opt/suoha_quick/mita.pid
-        fi
-
-        local m_wait=0
-        while [ ! -S /var/run/mita/mita.sock ] && [ $m_wait -lt 10 ]; do
-            sleep 0.5
-            m_wait=$((m_wait+1))
-        done
-
-        if [ -S /var/run/mita/mita.sock ]; then
-            "$mita_bin" stop >/dev/null 2>&1 || true
-            "$mita_bin" replace config /opt/suoha_quick/mieru.json >/opt/suoha_quick/mita_apply.log 2>&1 || "$mita_bin" apply config /opt/suoha_quick/mieru.json >/opt/suoha_quick/mita_apply.log 2>&1
-            "$mita_bin" start >/opt/suoha_quick/mita_start.log 2>&1
-            sleep 0.8
-            if ss -tlpn 2>/dev/null | grep -q ":${port_mieru}"; then
-                mieru_ok=1
-                mieru_status="运行正常 (端口:${port_mieru} | 协议:TCP)"
+            if [ $mita_systemd -eq 1 ]; then
+                systemctl daemon-reload >/dev/null 2>&1 || true
+                systemctl enable --now mita >/dev/null 2>&1 || systemctl restart mita >/dev/null 2>&1 || true
             else
-                mieru_status="端口未监听: $(cat /opt/suoha_quick/mita_start.log /opt/suoha_quick/mita_apply.log 2>/dev/null | tr '\n' ' ')"
+                mkdir -p /var/run/mita /etc/mita /var/cache/mita
+                nohup "$mita_bin" run >/opt/suoha_quick/mita.log 2>&1 &
+                echo $! > /opt/suoha_quick/mita.pid
             fi
-        else
-            mieru_status="守护进程未就绪: $(cat /opt/suoha_quick/mita.log 2>/dev/null | tr '\n' ' ')"
-        fi
-    fi
 
-    # 启动 Sudoku 服务端
-    local sudoku_ok=0
-    local sudoku_status="未安装"
-    if [ -x /opt/suoha_quick/sudoku ]; then
-        cat > /opt/suoha_quick/sudoku.json <<EOF
+            local m_wait=0
+            while [ ! -S /var/run/mita/mita.sock ] && [ $m_wait -lt 10 ]; do
+                sleep 0.5
+                m_wait=$((m_wait+1))
+            done
+
+            if [ -S /var/run/mita/mita.sock ]; then
+                "$mita_bin" stop >/dev/null 2>&1 || true
+                "$mita_bin" replace config /opt/suoha_quick/mieru.json >/opt/suoha_quick/mita_apply.log 2>&1 || "$mita_bin" apply config /opt/suoha_quick/mieru.json >/opt/suoha_quick/mita_apply.log 2>&1
+                "$mita_bin" start >/opt/suoha_quick/mita_start.log 2>&1
+                sleep 0.8
+                if ss -tlpn 2>/dev/null | grep -q ":${port_mieru}"; then
+                    mieru_ok=1
+                    mieru_status="运行正常 (端口:${port_mieru} | 协议:TCP)"
+                else
+                    mieru_status="端口未监听: $(cat /opt/suoha_quick/mita_start.log /opt/suoha_quick/mita_apply.log 2>/dev/null | tr '\n' ' ')"
+                fi
+            else
+                mieru_status="守护进程未就绪: $(cat /opt/suoha_quick/mita.log 2>/dev/null | tr '\n' ' ')"
+            fi
+        fi
+
+        sudoku_status="未安装"
+        if [ -x /opt/suoha_quick/sudoku ]; then
+            cat > /opt/suoha_quick/sudoku.json <<EOF
 {
   "mode": "server",
   "local_port": ${port_sudoku},
@@ -1027,15 +1100,16 @@ EOF
   "padding_max": 30
 }
 EOF
-        nohup /opt/suoha_quick/sudoku -c /opt/suoha_quick/sudoku.json >/opt/suoha_quick/sudoku.log 2>&1 &
-        local sudoku_pid=$!
-        echo $sudoku_pid > /opt/suoha_quick/sudoku.pid
-        sleep 0.4
-        if kill -0 "$sudoku_pid" 2>/dev/null; then
-            sudoku_ok=1
-            sudoku_status="运行正常 (PID:${sudoku_pid} | 端口:${port_sudoku})"
-        else
-            sudoku_status="启动失败: $(cat /opt/suoha_quick/sudoku.log 2>/dev/null | tr '\n' ' ')"
+            nohup /opt/suoha_quick/sudoku -c /opt/suoha_quick/sudoku.json >/opt/suoha_quick/sudoku.log 2>&1 &
+            local sudoku_pid=$!
+            echo $sudoku_pid > /opt/suoha_quick/sudoku.pid
+            sleep 0.4
+            if kill -0 "$sudoku_pid" 2>/dev/null; then
+                sudoku_ok=1
+                sudoku_status="运行正常 (PID:${sudoku_pid} | 端口:${port_sudoku})"
+            else
+                sudoku_status="启动失败: $(cat /opt/suoha_quick/sudoku.log 2>/dev/null | tr '\n' ' ')"
+            fi
         fi
     fi
 
@@ -1094,8 +1168,8 @@ EOF
         fi
     done
 
-    # 7. 生成全协议节点链接与 Clash / Mihomo 配置文件
-    show_progress 95 "正在生成全协议 0-RTT URI 链接与 Clash/Mihomo 聚合配置..."
+    # 7. 生成节点链接与 Clash / Mihomo 配置文件
+    show_progress 95 "正在生成 URI 链接与 Clash/Mihomo 聚合配置..."
     > /opt/suoha_quick/nodes.txt
     > /opt/suoha_quick/surge.conf
 
@@ -1116,7 +1190,7 @@ EOF
     local argo_domains=("$argo_domain" "${opt_domains[@]}")
     local argo_labels=("默认Argo" "${opt_labels[@]}")
 
-    # (A) VLESS Argo 节点组
+    # (A) VLESS Argo 节点组 (所有模式均保留)
     for idx in "${!argo_domains[@]}"; do
         local d="${argo_domains[$idx]}"
         local l="${argo_labels[$idx]}"
@@ -1144,7 +1218,7 @@ EOF
 EOF
     done
 
-    # (B) Trojan Argo 节点组
+    # (B) Trojan Argo 节点组 (所有模式均保留)
     for idx in "${!argo_domains[@]}"; do
         local d="${argo_domains[$idx]}"
         local l="${argo_labels[$idx]}"
@@ -1170,7 +1244,7 @@ EOF
 EOF
     done
 
-    # 确定直连连接地址
+    # 确定直连连接地址 (仅独立IP模式输出直连节点，NAT模式跳过)
     local direct_host=""
     local direct_yaml_host=""
     if [ -n "$server_ip" ]; then
@@ -1183,7 +1257,7 @@ EOF
 
     local extra_nodes_display=""
 
-    if [ -n "$direct_host" ]; then
+    if [ "$vps_mode" != "2" ] && [ -n "$direct_host" ]; then
         # (C1) VLESS Reality Vision 直连节点
         local pname_rel="${node_tag}-VLESS-Reality-Vision"
         echo "vless://${uuid}@${direct_host}:${port_reality}?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.bing.com&fp=chrome&pbk=${reality_pub}&sid=${reality_sid}&type=tcp&headerType=none&tfo=1#${pname_rel}" >> /opt/suoha_quick/nodes.txt
@@ -1341,7 +1415,7 @@ EOF
         fi
     fi
 
-    # (G) 原生 Shadowsocks IPv6 直连节点
+    # (G) 原生 Shadowsocks IPv6 直连节点 (独立IP与NAT模式均保留)
     local ss_v6_uri=""
     if [ -n "$server_ipv6" ]; then
         local ss_user_info="${ss_method}:${ss_password}"
@@ -1367,10 +1441,10 @@ EOF
 EOF
     fi
 
-    # (H) Snell 双栈节点
+    # (H) Snell 节点 (NAT模式仅保留 Snell-IPv6，独立IP模式保留双栈)
     local snell_display_lines=""
     if [ $snell_installed -eq 1 ]; then
-        if [ -n "$server_ip" ]; then
+        if [ "$vps_mode" != "2" ] && [ -n "$server_ip" ]; then
             local pname_snell_v4="${node_tag}-Snell-IPv4"
             proxy_names+=("$pname_snell_v4")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
@@ -1442,7 +1516,7 @@ EOF
         start_sub_server "/var/www/suoha_sub" "$sub_port" "127.0.0.1"
         sub_online_url="https://${argo_domain}/${sub_token}/sub.txt"
         clash_online_url="https://${argo_domain}/${sub_token}/clash.yaml"
-        sub_mode_note="NAT 免端口模式 (复用 Argo 隧道 HTTPS 转发，随机安全路径: /${sub_token})"
+        sub_mode_note="NAT 免端口模式 (仅保留 Argo + IPv6 节点，复用 Argo HTTPS 转发，随机路径: /${sub_token})"
     else
         # 独立IP VPS 模式：双栈监听固定订阅端口
         start_sub_server "/var/www/suoha_sub" "$sub_port" "::"
@@ -1474,8 +1548,8 @@ EOF
 
 [核心运行状态]:
   ├─ 1080P/4K 内核网络调优 : 拥塞控制=${cc_active} | 队列=${qdisc_active} | 缓冲上限=${rmem_mb}MB | TFO=${tfo_active}
-  ├─ 官方 Sing-box 主力进程 : ${sb_status} (含 Naive / WS EarlyData 2048 / TUIC 0-RTT)
-  ├─ Snell 双栈守护进程    : ${snell_status}
+  ├─ 官方 Sing-box 主力进程 : ${sb_status} (已启用 WS EarlyData 2048 & 0-RTT)
+  ├─ Snell 守护进程        : ${snell_status}
   ├─ Juicity 守护进程      : ${juicity_status}
   ├─ Brook 守护进程        : ${brook_status}
   ├─ Mieru (mita) 守护进程 : ${mieru_status}
@@ -1486,21 +1560,17 @@ EOF
   ├─ Trojan WebSocket 路径: /${urlpath_trojan}?ed=2048 (0-RTT)
   └─ 订阅文件转发路径     : /${sub_token}/
 
-[URI 通用节点链接 (Argo / Reality / AnyTLS / HY2 / TUIC / Naive / Juicity / Brook / SS-IPv6)]
+[URI 通用节点链接]
 $(cat /opt/suoha_quick/nodes.txt)
 
-[新增协议参数明细 (Naive / Juicity / Brook / Mieru / Sudoku)]
-$(echo -e "${extra_nodes_display:-未检测到可用公网 IP，跳过直连协议生成}")
-[Snell 双栈专属配置 (Surge / Clash Verge / Mihomo)]
+[新增协议参数明细 (独立IP模式)]
+$(echo -e "${extra_nodes_display:-NAT 模式已精简跳过 IPv4 直连协议}")
+[Snell 专属配置 (Surge / Clash Verge / Mihomo)]
 $(echo -e "${snell_display_lines:-未检测到可用公网 IP，跳过 Snell 生成}")
 ======================== 端口与证书说明 ========================
-- 固定直连端口段: ${port_reality} - ${port_sudoku} (已永久保存至 /etc/suoha_base_port，重复运行不换端口)
+- 固定端口段: ${port_reality} - ${port_sudoku} (已永久保存至 /etc/suoha_base_port，重复运行不换端口)
 - 全链路 0-RTT 已启用: WS EarlyData=2048 / TUIC 0-RTT Handshake / TCP Fast Open (TFO)
 - Argo 节点 443 端口可按需替换为 CF 其它 TLS 端口: 2053, 2083, 2087, 2096, 8443
-- AnyTLS / Hysteria2 / TUIC / Naive / Juicity 均已自动签发 www.bing.com 证书 (客户端需开启跳过证书验证)
-- VLESS Reality 共用参数 -> 伪装域名: www.bing.com | PublicKey: ${reality_pub} | ShortID: ${reality_sid}
-  ├─ Reality Vision 端口: ${port_reality}
-  └─ Reality gRPC   端口: ${port_rel_grpc} (ServiceName: ${grpc_service})
 
 ======================== 客户端订阅及导入链接 ========================
 ${sub_mode_note}
