@@ -1,5 +1,5 @@
 #!/bin/bash
-# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + 5优选域名 + 固定端口段隔离 + 随机订阅路径 + 14协议全栈)
+# onekey suoha - Full Protocol Edition (独立IP/NAT双模式 + 免端口Argo订阅 + 全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo三路复用 + 5优选域名 + 固定端口段隔离 + 随机订阅路径 + 14协议全栈)
 
 export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
 
@@ -245,6 +245,7 @@ function safe_kill_python_proc() {
 function start_sub_server() {
     local web_dir="$1"
     local port="$2"
+    local bind_addr="${3:-::}"
 
     safe_kill_pidfile "/opt/suoha_quick/sub_http.pid"
     if command -v fuser >/dev/null 2>&1; then
@@ -254,7 +255,7 @@ function start_sub_server() {
     sleep 0.5
 
     if [ -x "$(command -v python3)" ]; then
-        nohup python3 -m http.server "$port" --bind :: --directory "$web_dir" >/dev/null 2>&1 &
+        nohup python3 -m http.server "$port" --bind "$bind_addr" --directory "$web_dir" >/dev/null 2>&1 &
         echo $! > /opt/suoha_quick/sub_http.pid
     fi
 }
@@ -340,8 +341,26 @@ fi
 function quicktunnel_all_in_one() {
     clear
     echo -e "${CYAN}==================================================================${NC}"
-    echo -e "${GREEN}   一键全协议梭哈部署启动中 (14协议全栈 + 0-RTT + 4K内核调优)${NC}"
-    echo -e "${CYAN}==================================================================${NC}\n"
+    echo -e "${GREEN}   一键全协议梭哈部署脚本 (14协议全栈 + 0-RTT + 4K内核调优)${NC}"
+    echo -e "${CYAN}==================================================================${NC}"
+    echo -e "${YELLOW}请选择当前 VPS 网络类型：${NC}"
+    echo -e "  ${GREEN}1.${NC} 独立IP VPS (按原有适配安装，固定端口提供 HTTP 订阅)"
+    echo -e "  ${GREEN}2.${NC} NAT VPS    (复用 Argo 隧道提供免端口 HTTPS 订阅)"
+    echo -e "${CYAN}==================================================================${NC}"
+
+    local vps_mode=""
+    read -rp "请输入选项 [1/2] (默认 1): " vps_mode
+    vps_mode="${vps_mode:-1}"
+    if [ "$vps_mode" != "2" ]; then
+        vps_mode="1"
+    fi
+
+    local mode_desc="独立IP VPS (固定端口订阅)"
+    if [ "$vps_mode" == "2" ]; then
+        mode_desc="NAT VPS (Argo 隧道免端口 HTTPS 订阅)"
+    fi
+
+    echo -e "\n已选择模式: ${GREEN}${mode_desc}${NC}\n"
 
     show_progress 1 "初始化运行环境并彻底清空旧进程与历史文件..."
     stop_all_services
@@ -544,7 +563,7 @@ function quicktunnel_all_in_one() {
     local reality_sid
     reality_sid=$(openssl rand -hex 8)
 
-    # 4. 分配持久化直连端口段与凭证 (重复运行保持端口不变，彻底避免端口冲突与安全组失效)
+    # 4. 分配持久化直连端口段、订阅端口、随机路径与凭证
     local uuid
     uuid=$(cat /proc/sys/kernel/random/uuid)
     local short_id
@@ -563,6 +582,11 @@ function quicktunnel_all_in_one() {
     local port_argo_entry=$((RANDOM%5000+11000))
     local port_argo_vl=$((port_argo_entry+1))
     local port_argo_tr=$((port_argo_entry+2))
+
+    local sub_port
+    sub_port=$(get_or_create_sub_port)
+    local sub_token
+    sub_token=$(get_or_create_sub_token)
 
     local port_reality
     port_reality=$(get_or_create_base_port)
@@ -806,7 +830,7 @@ EOF
     local sb_pid=$!
     echo $sb_pid > /opt/suoha_quick/singbox.pid
 
-    # 轻量本地 WebSocket 路径分流守护进程
+    # 轻量本地三路分流守护进程 (按路径同时分发 VLESS-WS / Trojan-WS / 订阅文件)
     cat > /opt/suoha_quick/argo_router.py <<EOF
 import asyncio
 
@@ -833,6 +857,8 @@ async def handle_client(client_reader, client_writer):
         target_port = ${port_argo_vl}
         if b"/${urlpath_trojan}" in first_line:
             target_port = ${port_argo_tr}
+        elif b"/${sub_token}/" in first_line:
+            target_port = ${sub_port}
         upstream_reader, upstream_writer = await asyncio.open_connection("127.0.0.1", target_port)
         upstream_writer.write(head)
         await upstream_writer.drain()
@@ -1018,8 +1044,8 @@ EOF
         sb_status="异常: $(cat /opt/suoha_quick/singbox.log 2>/dev/null | tr '\n' ' ')"
     fi
 
-    # 6. 拉起单个 Cloudflare Argo 隧道 (双协议共用同一 Argo 域名)
-    show_progress 70 "正在获取机房归属并建立单 Argo 双路径隧道..."
+    # 6. 拉起单个 Cloudflare Argo 隧道 (双协议 + 订阅路径共用同一 Argo 域名)
+    show_progress 70 "正在获取机房归属并建立单 Argo 三路复用隧道..."
     local ips=4
     if [ -z "$server_ip" ] && [ -n "$server_ipv6" ]; then
         ips=6
@@ -1033,7 +1059,7 @@ EOF
         node_tag="Suoha_Node"
     fi
 
-    show_progress 74 "正在申请 Argo 隧道 (VLESS /${urlpath_vless} + Trojan /${urlpath_trojan})..."
+    show_progress 74 "正在申请 Argo 隧道 (VLESS /${urlpath_vless} + Trojan /${urlpath_trojan} + Sub /${sub_token}/)..."
     /opt/suoha_quick/cloudflared-linux tunnel --url "http://127.0.0.1:${port_argo_entry}" --no-autoupdate --edge-ip-version "$ips" --protocol http2 > /opt/suoha_quick/argo_main.log 2>&1 &
     echo $! > /opt/suoha_quick/cf_main.pid
 
@@ -1045,7 +1071,7 @@ EOF
 
         if [ -n "$argo_domain" ]; then
             rm -f /opt/suoha_quick/argo_main.log
-            show_progress 92 "Argo 单域名双路径隧道分配成功: ${argo_domain}"
+            show_progress 92 "Argo 单域名三路复用隧道分配成功: ${argo_domain}"
             break
         fi
 
@@ -1053,7 +1079,7 @@ EOF
         if [ $dynamic_pct -gt 91 ]; then
             dynamic_pct=91
         fi
-        show_progress $dynamic_pct "等待 Argo 分配双协议共用域名 [${wait_sec}s]..."
+        show_progress $dynamic_pct "等待 Argo 分配共用域名 [${wait_sec}s]..."
 
         if [ $wait_sec -ge 25 ]; then
             wait_sec=0
@@ -1405,24 +1431,33 @@ EOF
         base64 -w 0 /opt/suoha_quick/nodes.txt > /opt/suoha_quick/sub.txt
     fi
 
-    local sub_host=""
-    if [ -n "$server_ip" ]; then
-        sub_host="$server_ip"
-    elif [ -n "$server_ipv6" ]; then
-        sub_host="[${server_ipv6}]"
-    else
-        sub_host="$argo_domain"
-    fi
-
-    local sub_port
-    sub_port=$(get_or_create_sub_port)
-    local sub_token
-    sub_token=$(get_or_create_sub_token)
     sync_to_static_web "/opt/suoha_quick" "$sub_token"
-    start_sub_server "/var/www/suoha_sub" "$sub_port"
 
-    local sub_online_url="http://${sub_host}:${sub_port}/${sub_token}/sub.txt"
-    local clash_online_url="http://${sub_host}:${sub_port}/${sub_token}/clash.yaml"
+    local sub_online_url=""
+    local clash_online_url=""
+    local sub_mode_note=""
+
+    if [ "$vps_mode" == "2" ]; then
+        # NAT VPS 模式：仅监听 127.0.0.1，由 Argo 隧道转发免端口 HTTPS 订阅
+        start_sub_server "/var/www/suoha_sub" "$sub_port" "127.0.0.1"
+        sub_online_url="https://${argo_domain}/${sub_token}/sub.txt"
+        clash_online_url="https://${argo_domain}/${sub_token}/clash.yaml"
+        sub_mode_note="NAT 免端口模式 (复用 Argo 隧道 HTTPS 转发，随机安全路径: /${sub_token})"
+    else
+        # 独立IP VPS 模式：双栈监听固定订阅端口
+        start_sub_server "/var/www/suoha_sub" "$sub_port" "::"
+        local sub_host=""
+        if [ -n "$server_ip" ]; then
+            sub_host="$server_ip"
+        elif [ -n "$server_ipv6" ]; then
+            sub_host="[${server_ipv6}]"
+        else
+            sub_host="$argo_domain"
+        fi
+        sub_online_url="http://${sub_host}:${sub_port}/${sub_token}/sub.txt"
+        clash_online_url="http://${sub_host}:${sub_port}/${sub_token}/clash.yaml"
+        sub_mode_note="本机固定订阅端口: ${sub_port} | 随机安全路径: /${sub_token} (已永久保存，重新梭哈无需重新导入)"
+    fi
 
     local cc_active
     cc_active=$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo "default")
@@ -1435,6 +1470,8 @@ EOF
 
     cat > /opt/suoha_quick/v2ray.txt <<EOF
 ======================== 一键全协议梭哈节点列表 ========================
+[当前部署模式]: ${mode_desc}
+
 [核心运行状态]:
   ├─ 1080P/4K 内核网络调优 : 拥塞控制=${cc_active} | 队列=${qdisc_active} | 缓冲上限=${rmem_mb}MB | TFO=${tfo_active}
   ├─ 官方 Sing-box 主力进程 : ${sb_status} (含 Naive / WS EarlyData 2048 / TUIC 0-RTT)
@@ -1446,7 +1483,8 @@ EOF
 
 [单 Argo 共用域名]: ${argo_domain}
   ├─ VLESS  WebSocket 路径: /${urlpath_vless}?ed=2048 (0-RTT)
-  └─ Trojan WebSocket 路径: /${urlpath_trojan}?ed=2048 (0-RTT)
+  ├─ Trojan WebSocket 路径: /${urlpath_trojan}?ed=2048 (0-RTT)
+  └─ 订阅文件转发路径     : /${sub_token}/
 
 [URI 通用节点链接 (Argo / Reality / AnyTLS / HY2 / TUIC / Naive / Juicity / Brook / SS-IPv6)]
 $(cat /opt/suoha_quick/nodes.txt)
@@ -1465,7 +1503,7 @@ $(echo -e "${snell_display_lines:-未检测到可用公网 IP，跳过 Snell 生
   └─ Reality gRPC   端口: ${port_rel_grpc} (ServiceName: ${grpc_service})
 
 ======================== 客户端订阅及导入链接 ========================
-本机固定订阅端口: ${sub_port} | 随机安全路径: /${sub_token} (已永久保存，重新梭哈无需重新导入)
+${sub_mode_note}
 
 1. 通用在线订阅链接 (v2rayN / NekoBox / Shadowrocket / Karing):
 ${sub_online_url}
