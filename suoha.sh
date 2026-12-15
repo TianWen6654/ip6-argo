@@ -38,7 +38,7 @@ function select_vps_mode() {
     echo -e "${GREEN}   一键全协议梭哈部署 - 请选择服务器类型${NC}"
     echo -e "${CYAN}==================================================================${NC}"
     echo -e "  ${YELLOW}1.${NC} 独立IP VPS (按原有逻辑自动分配端口)"
-    echo -e "  ${YELLOW}2.${NC} NAT VPS    (手动填写可用映射端口用于订阅链接获取)"
+    echo -e "  ${YELLOW}2.${NC} NAT VPS    (仅保留 Argo + IPv6 节点，手动填写可用端口获取订阅)"
     echo -e "${CYAN}==================================================================${NC}"
     read -rp "请输入选项 [1-2] (默认 1): " mode_choice
     mode_choice="${mode_choice:-1}"
@@ -59,7 +59,7 @@ function select_vps_mode() {
 
             if [[ "$input_port" =~ ^[0-9]+$ ]] && [ "$input_port" -ge 1 ] && [ "$input_port" -le 65535 ]; then
                 NAT_SUB_PORT="$input_port"
-                echo -e "${GREEN}已选择 NAT VPS 模式，订阅端口设置为: ${NAT_SUB_PORT}${NC}\n"
+                echo -e "${GREEN}已选择 NAT VPS 模式（仅保留 Argo + IPv6 节点），订阅端口设置为: ${NAT_SUB_PORT}${NC}\n"
                 sleep 0.5
                 break
             else
@@ -1199,15 +1199,22 @@ EOF
 EOF
     done
 
-    # 确定直连连接地址
+    # 确定直连连接地址 (NAT 模式仅保留 IPv6，跳过 IPv4 直连)
     local direct_host=""
     local direct_yaml_host=""
-    if [ -n "$server_ip" ]; then
-        direct_host="$server_ip"
-        direct_yaml_host="$server_ip"
-    elif [ -n "$server_ipv6" ]; then
-        direct_host="[${server_ipv6}]"
-        direct_yaml_host="$server_ipv6"
+    if [ "$VPS_MODE" == "2" ]; then
+        if [ -n "$server_ipv6" ]; then
+            direct_host="[${server_ipv6}]"
+            direct_yaml_host="$server_ipv6"
+        fi
+    else
+        if [ -n "$server_ip" ]; then
+            direct_host="$server_ip"
+            direct_yaml_host="$server_ip"
+        elif [ -n "$server_ipv6" ]; then
+            direct_host="[${server_ipv6}]"
+            direct_yaml_host="$server_ipv6"
+        fi
     fi
 
     local extra_nodes_display=""
@@ -1220,7 +1227,7 @@ EOF
         cat >> /opt/suoha_quick/clash.yaml <<EOF
 - name: "${pname_rel}"
     type: vless
-    server: ${direct_yaml_host}
+    server: "${direct_yaml_host}"
     port: ${port_reality}
     uuid: ${uuid}
     network: tcp
@@ -1242,7 +1249,7 @@ EOF
         cat >> /opt/suoha_quick/clash.yaml <<EOF
 - name: "${pname_rel_grpc}"
     type: vless
-    server: ${direct_yaml_host}
+    server: "${direct_yaml_host}"
     port: ${port_rel_grpc}
     uuid: ${uuid}
     network: grpc
@@ -1265,7 +1272,7 @@ EOF
         cat >> /opt/suoha_quick/clash.yaml <<EOF
 - name: "${pname_any}"
     type: anytls
-    server: ${direct_yaml_host}
+    server: "${direct_yaml_host}"
     port: ${port_anytls}
     password: "${password_all}"
     client-fingerprint: chrome
@@ -1282,7 +1289,7 @@ EOF
         cat >> /opt/suoha_quick/clash.yaml <<EOF
 - name: "${pname_hy2}"
     type: hysteria2
-    server: ${direct_yaml_host}
+    server: "${direct_yaml_host}"
     port: ${port_hy2}
     password: "${password_all}"
     sni: www.bing.com
@@ -1298,7 +1305,7 @@ EOF
         cat >> /opt/suoha_quick/clash.yaml <<EOF
 - name: "${pname_tuic}"
     type: tuic
-    server: ${direct_yaml_host}
+    server: "${direct_yaml_host}"
     port: ${port_tuic}
     uuid: ${uuid}
     password: "${password_all}"
@@ -1341,7 +1348,7 @@ EOF
             cat >> /opt/suoha_quick/clash.yaml <<EOF
 - name: "${pname_mieru}"
     type: mieru
-    server: ${direct_yaml_host}
+    server: "${direct_yaml_host}"
     port: ${port_mieru}
     transport: TCP
     username: "${mieru_user}"
@@ -1359,7 +1366,7 @@ EOF
             cat >> /opt/suoha_quick/clash.yaml <<EOF
 - name: "${pname_sudoku}"
     type: sudoku
-    server: ${direct_yaml_host}
+    server: "${direct_yaml_host}"
     port: ${port_sudoku}
     key: "${password_all}"
     aead-method: aes-128-gcm
@@ -1396,10 +1403,10 @@ EOF
 EOF
     fi
 
-    # (H) Snell 双栈节点
+    # (H) Snell 双栈节点 (NAT 模式跳过 IPv4，仅保留 IPv6)
     local snell_display_lines=""
     if [ $snell_installed -eq 1 ]; then
-        if [ -n "$server_ip" ]; then
+        if [ "$VPS_MODE" != "2" ] && [ -n "$server_ip" ]; then
             local pname_snell_v4="${node_tag}-Snell-IPv4"
             proxy_names+=("$pname_snell_v4")
             cat >> /opt/suoha_quick/clash.yaml <<EOF
@@ -1480,8 +1487,12 @@ EOF
     local clash_online_url="http://${sub_host}:${sub_port}/${sub_token}/clash.yaml"
 
     local vps_mode_label="独立IP VPS"
+    local no_direct_msg="未检测到可用公网 IP，跳过直连协议生成"
+    local no_snell_msg="未检测到可用公网 IP，跳过 Snell 生成"
     if [ "$VPS_MODE" == "2" ]; then
-        vps_mode_label="NAT VPS (自定义订阅端口: ${sub_port})"
+        vps_mode_label="NAT VPS (仅保留 Argo + IPv6 节点 | 自定义订阅端口: ${sub_port})"
+        no_direct_msg="NAT 模式下未检测到可用公网 IPv6，已跳过直连协议生成（仅保留 Argo 节点）"
+        no_snell_msg="NAT 模式下未检测到可用公网 IPv6，已跳过 Snell 生成"
     fi
 
     local cc_active
@@ -1513,9 +1524,9 @@ EOF
 $(cat /opt/suoha_quick/nodes.txt)
 
 [新增协议参数明细 (Naive / Juicity / Brook / Mieru / Sudoku)]
-$(echo -e "${extra_nodes_display:-未检测到可用公网 IP，跳过直连协议生成}")
+$(echo -e "${extra_nodes_display:-${no_direct_msg}}")
 [Snell 双栈专属配置 (Surge / Clash Verge / Mihomo)]
-$(echo -e "${snell_display_lines:-未检测到可用公网 IP，跳过 Snell 生成}")
+$(echo -e "${snell_display_lines:-${no_snell_msg}}")
 ======================== 端口与证书说明 ========================
 - 固定直连端口段: ${port_reality} - ${port_sudoku} (已永久保存至 /etc/suoha_base_port，重复运行不换端口)
 - 全链路 0-RTT 已启用: WS EarlyData=2048 / TUIC 0-RTT Handshake / TCP Fast Open (TFO)
