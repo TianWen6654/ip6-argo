@@ -1,5 +1,5 @@
 #!/bin/bash
-# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + 5优选域名 + 固定端口段隔离 + 随机订阅路径 + 14协议全栈 + 独立IP/NAT双模式)
+# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + ECH + 5优选域名 + 固定端口段隔离 + 随机订阅路径 + 14协议全栈 + 独立IP/NAT双模式)
 
 export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
 
@@ -395,7 +395,7 @@ function quicktunnel_all_in_one() {
 
     clear
     echo -e "${CYAN}==================================================================${NC}"
-    echo -e "${GREEN}   一键全协议梭哈部署启动中 (14协议全栈 + 0-RTT + 4K内核调优)${NC}"
+    echo -e "${GREEN}   一键全协议梭哈部署启动中 (14协议全栈 + 0-RTT + ECH + 4K内核调优)${NC}"
     echo -e "${CYAN}==================================================================${NC}\n"
 
     show_progress 1 "初始化运行环境并彻底清空旧进程与历史文件..."
@@ -1124,7 +1124,7 @@ EOF
     done
 
     # 7. 生成全协议节点链接与 Clash / Mihomo 配置文件
-    show_progress 95 "正在生成全协议 0-RTT URI 链接与 Clash/Mihomo 聚合配置..."
+    show_progress 95 "正在生成全协议 0-RTT URI 链接与 Clash/Mihomo 聚合配置 (Argo 启用 ECH)..."
     > /opt/suoha_quick/nodes.txt
     > /opt/suoha_quick/surge.conf
 
@@ -1145,7 +1145,7 @@ EOF
     local argo_domains=("$argo_domain" "${opt_domains[@]}")
     local argo_labels=("默认Argo" "${opt_labels[@]}")
 
-    # (A) VLESS Argo 节点组
+    # (A) VLESS Argo 节点组 (Clash 启用 ECH)
     for idx in "${!argo_domains[@]}"; do
         local d="${argo_domains[$idx]}"
         local l="${argo_labels[$idx]}"
@@ -1163,6 +1163,9 @@ EOF
     udp: true
     tfo: true
     servername: ${argo_domain}
+    ech-opts:
+      enable: true
+      query-server-name: cloudflare-ech.com
     network: ws
     ws-opts:
       path: /${urlpath_vless}
@@ -1173,7 +1176,7 @@ EOF
 EOF
     done
 
-    # (B) Trojan Argo 节点组
+    # (B) Trojan Argo 节点组 (Clash 启用 ECH)
     for idx in "${!argo_domains[@]}"; do
         local d="${argo_domains[$idx]}"
         local l="${argo_labels[$idx]}"
@@ -1189,6 +1192,9 @@ EOF
     udp: true
     tfo: true
     sni: ${argo_domain}
+    ech-opts:
+      enable: true
+      query-server-name: cloudflare-ech.com
     network: ws
     ws-opts:
       path: /${urlpath_trojan}
@@ -1517,8 +1523,8 @@ EOF
   └─ Sudoku 守护进程       : ${sudoku_status}
 
 [单 Argo 共用域名]: ${argo_domain}
-  ├─ VLESS  WebSocket 路径: /${urlpath_vless}?ed=2048 (0-RTT)
-  └─ Trojan WebSocket 路径: /${urlpath_trojan}?ed=2048 (0-RTT)
+  ├─ VLESS  WebSocket 路径: /${urlpath_vless}?ed=2048 (0-RTT | Clash ECH 已启用)
+  └─ Trojan WebSocket 路径: /${urlpath_trojan}?ed=2048 (0-RTT | Clash ECH 已启用)
 
 [URI 通用节点链接 (Argo / Reality / AnyTLS / HY2 / TUIC / Naive / Juicity / Brook / SS-IPv6)]
 $(cat /opt/suoha_quick/nodes.txt)
@@ -1530,6 +1536,7 @@ $(echo -e "${snell_display_lines:-${no_snell_msg}}")
 ======================== 端口与证书说明 ========================
 - 固定直连端口段: ${port_reality} - ${port_sudoku} (已永久保存至 /etc/suoha_base_port，重复运行不换端口)
 - 全链路 0-RTT 已启用: WS EarlyData=2048 / TUIC 0-RTT Handshake / TCP Fast Open (TFO)
+- Clash Argo 节点已启用 ECH (query-server-name: cloudflare-ech.com)，需 Mihomo 内核配合 DoH 使用
 - Argo 节点 443 端口可按需替换为 CF 其它 TLS 端口: 2053, 2083, 2087, 2096, 8443
 - AnyTLS / Hysteria2 / TUIC / Naive / Juicity 均已自动签发 www.bing.com 证书 (客户端需开启跳过证书验证)
 - VLESS Reality 共用参数 -> 伪装域名: www.bing.com | PublicKey: ${reality_pub} | ShortID: ${reality_sid}
